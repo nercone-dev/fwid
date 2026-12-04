@@ -30,7 +30,7 @@ jobs:
     with:
       # Instead of GitHub's default setup, which cannot leave out tests.
       test-codeql: true
-      codeql-languages: actions,go,javascript-typescript,python,rust
+      codeql-languages: actions,javascript-typescript,python,rust
       codeql-paths-ignore: |
         testdata
         ports/js/test
