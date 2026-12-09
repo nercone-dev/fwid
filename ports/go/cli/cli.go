@@ -29,7 +29,9 @@ options:
 
 generate options:
   -b, --bits BITS       total bit length, a multiple of 32
-                        (default: the smallest that fits the timestamp)
+                        (default: the recommended number of bits)
+      --minimal         use the smallest bit length that fits the timestamp
+                        instead of the recommended one
   -f, --format FORMAT   standard, readable or compact (default: standard)
   -n, --count COUNT     number of FWIDs to generate (default: 1)
   -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
@@ -48,12 +50,13 @@ type usageError string
 func (e usageError) Error() string { return string(e) }
 
 type command struct {
-	name   string // "help", "generate" or "inspect"
-	bits   int
-	format fwid.Format
-	count  int
-	time   time.Time
-	ids    []string
+	name    string // "help", "generate" or "inspect"
+	bits    int
+	minimal bool
+	format  fwid.Format
+	count   int
+	time    time.Time
+	ids     []string
 }
 
 func positive(text string) (int, error) {
@@ -150,6 +153,8 @@ func parse(rest args) (command, error) {
 					return c, e
 				}
 				c.bits, err = option("-b/--bits", positive, v)
+			} else if arg == "--minimal" {
+				c.minimal = true
 			} else if v, ok, e := rest.value(arg, "f", "format"); ok {
 				if e != nil {
 					return c, e
@@ -218,8 +223,16 @@ func describe(out io.Writer, text string) error {
 type ioError struct{ error }
 
 func (CLI) generate(c command, out io.Writer) error {
+	bits := c.bits
+	if bits == 0 && c.minimal {
+		minBits, err := fwid.MinBits(c.time)
+		if err != nil {
+			return err
+		}
+		bits = minBits
+	}
 	for i := 0; i < c.count; i++ {
-		id, err := fwid.Generate(c.bits, c.time)
+		id, err := fwid.Generate(bits, c.time)
 		if err != nil {
 			return err
 		}

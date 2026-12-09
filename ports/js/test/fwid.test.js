@@ -109,6 +109,20 @@ test("generate layout", () => {
   assert.equal(new FWID(131072 * 8, t).bits, 131072 * 8); // random part larger than one getRandomValues call
 });
 
+test("recommended bits", () => {
+  const t = at(1_704_067_200_000);
+  assert.equal(FWID.recommendedBits(t), 192);
+  // At the epoch the minimum is 32, so the recommendation is 64.
+  assert.equal(FWID.recommendedBits(at(FWID.EPOCH_UNIX_MS)), 64);
+  // The recommendation grows with the minimum as time advances.
+  const far = at(FWID.EPOCH_UNIX_MS + 2 ** 48);
+  assert.equal(FWID.minBits(far), 224);
+  assert.equal(FWID.recommendedBits(far), 256);
+  assert.equal(new FWID(null, t).bits, 192);
+  assert.equal(new FWID(null, at(FWID.EPOCH_UNIX_MS)).bits, 64);
+  assert.equal(new FWID(null, far).bits, 256);
+});
+
 test("generate rejects bad sizes", () => {
   const t = at(1_704_067_200_000);
   for (const bits of [0, 31, 33, 161, -32, 1.5, NaN]) {
@@ -182,6 +196,21 @@ test("CLI generate and inspect", () => {
   assert.equal(s.status, 1);
   assert.ok(s.err.startsWith("fwid: bogus: "));
   assert.equal(s.out.split("Format:").length, 3);
+});
+
+test("CLI minimal flag", () => {
+  const g = run(["g", "-t", "2024-01-01", "--minimal"]);
+  assert.equal(g.status, 0);
+  let i = run(["i", g.out.trim()]);
+  assert.ok(i.out.includes("Bits:       160 (timestamp 40, random 120)\n"));
+  const d = run(["g", "-t", "2024-01-01"]);
+  i = run(["i", d.out.trim()]);
+  assert.ok(i.out.includes("Bits:       192 (timestamp 48, random 144)\n"));
+  // -b takes precedence over --minimal.
+  const b = run(["g", "-t", "2024-01-01", "-b", "256", "--minimal"]);
+  assert.equal(b.status, 0);
+  i = run(["i", b.out.trim()]);
+  assert.ok(i.out.includes("Bits:       256 (timestamp 64, random 192)\n"));
 });
 
 test("CLI usage errors", () => {

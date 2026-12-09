@@ -12,7 +12,13 @@ The total bit length `B` of an FWID MUST be a positive multiple of 32: 32, 64, 9
 - `B` is a multiple of 32 so that the timestamp part (`B / 4`) is a whole number of bytes, and therefore the whole identifier is a whole number of bytes (`B / 8`).
 - An implementation MUST reject any bit length that is not a positive multiple of 32, both when generating and when parsing (for example, raw bytes whose length is not a multiple of 4, or text that decodes to such bytes).
 
-As of 2026-11-04, the recommended bit length is 192.
+Let `B_min` be the smallest multiple of 32 whose timestamp part can hold `ms`, the milliseconds from the epoch to the time of generation (never less than 32). The recommended bit length is defined by the formula
+
+```
+B_rec = B_min + 32
+```
+
+One extra 32-bit quarter leaves a large margin for the growth of both the clock and the random part: the timestamp part can absorb roughly `2^32` ms (≈136 years) of clock drift before the recommendation grows again, and the random part stays at least three times the timestamp part. Because the recommendation is derived from `B_min`, it grows automatically as time advances or as identifiers become longer-lived, without any fixed constant going stale. As of 2026, `B_rec` is 192.
 
 ## 2. Binary Layout
 
@@ -40,7 +46,7 @@ To generate an FWID for time `t` and bit length `B`:
 3. If `ms ≥ 2^(B / 4)`, the timestamp overflows the timestamp part, and the implementation MUST reject the request (see [Section 4](#4-timestamp-overflow)).
 4. Write `ms` as a big-endian unsigned integer of `B / 32` bytes, followed by `B / 32 × 3` bytes from a CSPRNG.
 
-When the caller does not specify `B`, an implementation SHOULD choose the smallest multiple of 32 whose timestamp part can hold `ms` (but never less than 32).
+When the caller does not specify `B`, an implementation SHOULD choose the recommended bit length `B_rec` (see [Section 1](#1-bit-length)).
 
 A time without time zone information (a "naive" time) is ambiguous. A library MUST NOT accept one; an application such as a command line tool MAY interpret it as UTC if it documents this.
 

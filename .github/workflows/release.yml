@@ -2,8 +2,8 @@ name: Release
 
 # Runs for a vX.Y.Z tag that is pushed or a release that is published: the
 # tests of test.yml, then nercone-dev/workflows' release, which writes the
-# version into every port, and publishes the Python package to PyPI and to the
-# GitHub release.
+# version into every port, and publishes the Python package to PyPI, the Rust
+# crate to crates.io and the archives to the GitHub release.
 
 on:
   push:
@@ -52,6 +52,9 @@ jobs:
       build-python: true
       package: true
       release-files: python/*
+      publish-rust: true
       publish-python: true
+      rust-directory: ports/rust
     secrets:
+      CRATES_IO_API_TOKEN: ${{ secrets.CRATES_IO_API_TOKEN }}
       PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}

@@ -18,7 +18,9 @@ public enum CLI {
 
     generate options:
       -b, --bits BITS       total bit length, a multiple of 32
-                            (default: the smallest that fits the timestamp)
+                            (default: the recommended number of bits)
+          --minimal         use the smallest bit length that fits the timestamp
+                            instead of the recommended one
       -f, --format FORMAT   standard, readable or compact (default: standard)
       -n, --count COUNT     number of FWIDs to generate (default: 1)
       -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
@@ -32,7 +34,7 @@ public enum CLI {
 
     enum Command {
         case help
-        case generate(bits: Int?, format: FWIDFormat, count: Int, time: Date?)
+        case generate(bits: Int?, minimal: Bool, format: FWIDFormat, count: Int, time: Date?)
         case inspect(ids: [String])
     }
 
@@ -76,6 +78,7 @@ public enum CLI {
             return .help
         case "generate", "g":
             var bits: Int?
+            var minimal = false
             var format = FWIDFormat.standardText
             var count = 1
             var time: Date?
@@ -83,6 +86,8 @@ public enum CLI {
                 if arg == "-h" || arg == "--help" { return .help }
                 if let v = try value(of: arg, short: "b", long: "bits", rest: &it) {
                     bits = try wrap("-b/--bits") { try positive(v) }
+                } else if arg == "--minimal" {
+                    minimal = true
                 } else if let v = try value(of: arg, short: "f", long: "format", rest: &it) {
                     format = try wrap("-f/--format") { try self.format(v) }
                 } else if let v = try value(of: arg, short: "n", long: "count", rest: &it) {
@@ -96,7 +101,7 @@ public enum CLI {
                     throw UsageError(message: "unrecognized arguments: \(arg)")
                 }
             }
-            return .generate(bits: bits, format: format, count: count, time: time)
+            return .generate(bits: bits, minimal: minimal, format: format, count: count, time: time)
         case "inspect", "i":
             var ids = [String]()
             var optionsDone = false
@@ -155,7 +160,16 @@ public enum CLI {
         case .help:
             out(help)
             return 0
-        case let .generate(bits, format, count, time):
+        case let .generate(bits, minimal, format, count, time):
+            var bits = bits
+            if bits == nil && minimal {
+                do {
+                    bits = try FWID.minBits(time)
+                } catch {
+                    err("fwid: \(error)\n")
+                    return 1
+                }
+            }
             for _ in 0..<count {
                 do {
                     out(try FWID.generate(bits: bits, date: time).text(format) + "\n")

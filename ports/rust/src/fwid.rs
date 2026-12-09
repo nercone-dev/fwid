@@ -44,7 +44,7 @@ impl FWID {
     pub const EPOCH_UNIX_MS: u64 = 978_307_200_000;
     pub const BITS_ALIGN: usize = 32;
 
-    /// Generates an FWID of the smallest size that fits the current time.
+    /// Generates an FWID of the recommended size for the current time.
     pub fn new() -> Result<FWID, Error> {
         Self::generate(None, None)
     }
@@ -131,11 +131,17 @@ impl FWID {
         Ok(Self::bytes_for(Self::epoch_ms(time)?) * Self::BITS_ALIGN)
     }
 
-    /// Generates an FWID of `bits` bits (default: the smallest that fits).
+    /// Recommended bit length for the timestamp of `time` (default: now):
+    /// the smallest fitting length plus one 32-bit quarter (SPEC.md section 1).
+    pub fn recommended_bits(time: Option<SystemTime>) -> Result<usize, Error> {
+        Ok(Self::min_bits(time)? + Self::BITS_ALIGN)
+    }
+
+    /// Generates an FWID of `bits` bits (default: the recommended number of bits).
     pub fn generate(bits: Option<usize>, time: Option<SystemTime>) -> Result<FWID, Error> {
         let ms = Self::epoch_ms(time)?;
         let required = Self::bytes_for(ms) * Self::BITS_ALIGN;
-        let bits = bits.unwrap_or(required);
+        let bits = bits.unwrap_or_else(|| required + Self::BITS_ALIGN);
         Self::check_bits(bits)?;
         if bits < required {
             return Err(Error::TimestampTooLarge { bits, required });

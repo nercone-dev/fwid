@@ -121,6 +121,7 @@ fn generate_layout() {
     let ms = 725_760_000_000u64;
     assert_eq!(FWID::epoch_ms(Some(t)).unwrap(), ms);
     assert_eq!(FWID::min_bits(Some(t)).unwrap(), 160);
+    assert_eq!(FWID::recommended_bits(Some(t)).unwrap(), 192);
     for bits in (160..=512).step_by(32) {
         let id = FWID::generate(Some(bits), Some(t)).unwrap();
         assert_eq!(id.bits(), bits);
@@ -132,6 +133,18 @@ fn generate_layout() {
         assert!(field.ends_with(&ms.to_be_bytes()[3..]));
         assert!(field[..field.len() - 5].iter().all(|&b| b == 0));
     }
+}
+
+#[test]
+fn generate_default_size_is_recommended() {
+    assert_eq!(FWID::generate(None, Some(at(1_704_067_200_000))).unwrap().bits(), 192);
+    // At the epoch the minimum is 32, so the recommendation is 64.
+    assert_eq!(FWID::generate(None, Some(at(978_307_200_000))).unwrap().bits(), 64);
+    // The recommendation grows with the minimum as time advances.
+    let far = at(978_307_200_000 + (1u64 << 48));
+    assert_eq!(FWID::min_bits(Some(far)).unwrap(), 224);
+    assert_eq!(FWID::recommended_bits(Some(far)).unwrap(), 256);
+    assert_eq!(FWID::generate(None, Some(far)).unwrap().bits(), 256);
 }
 
 #[test]

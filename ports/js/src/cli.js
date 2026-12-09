@@ -20,7 +20,9 @@ options:
 
 generate options:
   -b, --bits BITS       total bit length, a multiple of 32
-                        (default: the smallest that fits the timestamp)
+                        (default: the recommended number of bits)
+      --minimal         use the smallest bit length that fits the timestamp
+                        instead of the recommended one
   -f, --format FORMAT   standard, readable or compact (default: standard)
   -n, --count COUNT     number of FWIDs to generate (default: 1)
   -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
@@ -78,13 +80,15 @@ inspect arguments:
     if (name === undefined) throw new UsageError("the following arguments are required: COMMAND");
     if (name === "-h" || name === "--help") return { command: "help" };
     if (name === "generate" || name === "g") {
-      const options = { command: "generate", bits: null, format: FWIDFormat.STANDARD_TEXT, count: 1, time: null };
+      const options = { command: "generate", bits: null, minimal: false, format: FWIDFormat.STANDARD_TEXT, count: 1, time: null };
       while (rest.length > 0) {
         const arg = rest.shift();
         let v;
         if (arg === "-h" || arg === "--help") return { command: "help" };
         if ((v = CLI.#value(arg, "b", "bits", rest)) !== null) {
           options.bits = CLI.#option("-b/--bits", CLI.#positive, v);
+        } else if (arg === "--minimal") {
+          options.minimal = true;
         } else if ((v = CLI.#value(arg, "f", "format", rest)) !== null) {
           options.format = CLI.#option("-f/--format", CLI.#format, v);
         } else if ((v = CLI.#value(arg, "n", "count", rest)) !== null) {
@@ -160,8 +164,9 @@ inspect arguments:
     }
     try {
       if (options.command === "generate") {
+        const bits = options.bits ?? (options.minimal ? FWID.minBits(options.time) : null);
         for (let i = 0; i < options.count; i++) {
-          io.out(`${new FWID(options.bits, options.time).text(options.format)}\n`);
+          io.out(`${new FWID(bits, options.time).text(options.format)}\n`);
         }
         return 0;
       }

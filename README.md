@@ -6,7 +6,7 @@ A novel random identifier generation method with time-series sortability.
 ## Overview
 FWID is a random identifier designed for use cases such as database primary keys.
 
-The length is variable: any multiple of 32 bits. As of 2026-11-04, the recommended length is 192 bits.
+The length is variable: any multiple of 32 bits. The recommended length grows with time (`B_rec = B_min + 32`; 192 bits as of 2026).
 
 ```
 [ timestamp: total bits / 4 ] + [ CSPRNG output: total bits / 4 × 3 ]

@@ -161,6 +161,9 @@ func TestGenerateLayout(t *testing.T) {
 	if got, err := fwid.MinBits(when); err != nil || got != 160 {
 		t.Fatalf("MinBits = %d, %v", got, err)
 	}
+	if got, err := fwid.RecommendedBits(when); err != nil || got != 192 {
+		t.Fatalf("RecommendedBits = %d, %v", got, err)
+	}
 	for n := 160; n <= 512; n += 32 {
 		id, err := fwid.Generate(n, when)
 		if err != nil {
@@ -179,6 +182,21 @@ func TestGenerateLayout(t *testing.T) {
 		if !bytes.HasSuffix(field, []byte{0xA8, 0xFA, 0xAA, 0xC0, 0x00}) || len(bytes.TrimLeft(field[:len(field)-5], "\x00")) != 0 {
 			t.Errorf("%d: timestamp field %x", n, field)
 		}
+	}
+}
+
+func TestGenerateDefaultSizeIsRecommended(t *testing.T) {
+	if id, err := fwid.Generate(0, at(1_704_067_200_000)); err != nil || id.Bits() != 192 {
+		t.Errorf("2024: bits = %d, %v", id.Bits(), err)
+	}
+	// At the epoch the minimum is 32, so the recommendation is 64.
+	if id, err := fwid.Generate(0, at(fwid.EpochUnixMS)); err != nil || id.Bits() != 64 {
+		t.Errorf("epoch: bits = %d, %v", id.Bits(), err)
+	}
+	// The recommendation grows with the minimum as time advances.
+	far := fwid.EpochUnixMS + 1<<48
+	if id, err := fwid.Generate(0, at(far)); err != nil || id.Bits() != 256 {
+		t.Errorf("far future: bits = %d, %v", id.Bits(), err)
 	}
 }
 

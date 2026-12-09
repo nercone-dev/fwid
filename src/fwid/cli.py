@@ -42,7 +42,9 @@ class CLI:
 
         gen = sub.add_parser("generate", aliases=("g",), help="generate FWIDs")
         gen.add_argument("-b", "--bits", type=CLI.positive_int, default=None,
-                         help="total bit length, a multiple of %d (default: the smallest that fits the timestamp)" % FWID.BITS_ALIGN)
+                         help="total bit length, a multiple of %d (default: the recommended number of bits)" % FWID.BITS_ALIGN)
+        gen.add_argument("--minimal", action="store_true",
+                         help="use the smallest bit length that fits the timestamp instead of the recommended one")
         gen.add_argument("-f", "--format", choices=sorted(CLI.FORMATS), default="standard",
                          help="output format (default: standard)")
         gen.add_argument("-n", "--count", type=CLI.positive_int, default=1,
@@ -60,8 +62,11 @@ class CLI:
     @staticmethod
     def generate(args: argparse.Namespace) -> int:
         fmt = CLI.FORMATS[args.format]
+        bits = args.bits
+        if bits is None and args.minimal:
+            bits = FWID.min_bits(args.time)
         for _ in range(args.count):
-            print(FWID(args.bits, args.time).text(fmt))
+            print(FWID(bits, args.time).text(fmt))
         return 0
 
     @staticmethod

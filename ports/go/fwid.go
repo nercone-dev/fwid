@@ -59,7 +59,7 @@ const (
 // FWID is an immutable identifier. It is comparable and usable as a map key.
 type FWID struct{ raw string }
 
-// New generates an FWID of the smallest size that fits the current time.
+// New generates an FWID of the recommended size for the current time.
 func New() (FWID, error) { return Generate(0, time.Time{}) }
 
 // FromBytes wraps a copy of raw, whose length must be a positive multiple of 4.
@@ -157,8 +157,19 @@ func MinBits(t time.Time) (int, error) {
 	return bytesFor(ms) * BitsAlign, nil
 }
 
-// Generate returns an FWID of n bits embedding t. Zero n means the smallest
-// size that fits the timestamp; the zero Time means now.
+// RecommendedBits returns the recommended bit length for the timestamp of t:
+// the smallest fitting length plus one 32-bit quarter (SPEC.md section 1).
+// The zero Time means now.
+func RecommendedBits(t time.Time) (int, error) {
+	n, err := MinBits(t)
+	if err != nil {
+		return 0, err
+	}
+	return n + BitsAlign, nil
+}
+
+// Generate returns an FWID of n bits embedding t. Zero n means the recommended
+// number of bits; the zero Time means now.
 func Generate(n int, t time.Time) (FWID, error) {
 	ms, err := EpochMS(t)
 	if err != nil {
@@ -166,7 +177,7 @@ func Generate(n int, t time.Time) (FWID, error) {
 	}
 	required := bytesFor(ms) * BitsAlign
 	if n == 0 {
-		n = required
+		n = required + BitsAlign
 	}
 	if err := CheckBits(n); err != nil {
 		return FWID{}, err

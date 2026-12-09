@@ -162,10 +162,21 @@ class FWIDTests(unittest.TestCase):
             self.assertEqual(fwid.timestamp, UNIX_2024)
             self.assertEqual(fwid.raw[:bits // 32], MS_2024.to_bytes(bits // 32, "big"))
 
-    def test_generate_default_size_is_smallest_that_fits(self) -> None:
-        self.assertEqual(FWID.generate(None, UNIX_2024).bits, 160)
-        self.assertEqual(FWID.generate(None, FWID.EPOCH_UNIX_MS).bits, 32)
-        self.assertEqual(FWID.generate(None, FWID.EPOCH_UNIX_MS + 256).bits, 64)
+    def test_recommended_bits(self) -> None:
+        self.assertEqual(FWID.recommended_bits(UNIX_2024), 192)
+        # At the epoch the minimum is 32, so the recommendation is 64.
+        self.assertEqual(FWID.recommended_bits(FWID.EPOCH_UNIX_MS), 64)
+        # The recommendation grows with the minimum as time advances.
+        far = FWID.EPOCH_UNIX_MS + 2 ** 48
+        self.assertEqual(FWID.min_bits(far), 224)
+        self.assertEqual(FWID.recommended_bits(far), 256)
+
+    def test_generate_default_size_is_recommended(self) -> None:
+        self.assertEqual(FWID.generate(None, UNIX_2024).bits, 192)
+        self.assertEqual(FWID.generate(None, FWID.EPOCH_UNIX_MS).bits, 64)
+        self.assertEqual(FWID.generate(None, FWID.EPOCH_UNIX_MS + 256).bits, 96)
+        far = FWID.EPOCH_UNIX_MS + 2 ** 48
+        self.assertEqual(FWID.generate(None, far).bits, 256)
 
     def test_generate_rejects_bad_requests(self) -> None:
         for bits in [-32, 0, 31, 33, 161]:
@@ -249,6 +260,22 @@ class CLITests(unittest.TestCase):
         self.assertTrue(err.startswith("fwid: bogus: "))
         self.assertEqual(out.count("Format:"), 2)
         self.assertIn("\n\n\nFormat:", out)
+
+    def test_minimal_flag(self) -> None:
+        status, out, err = runs(["g", "-t", "2024-01-01", "--minimal"], "")
+        self.assertEqual(status, 0, err)
+        status, out, err = runs(["i", out], "")
+        self.assertEqual(status, 0, err)
+        self.assertIn("Bits:       160 (timestamp 40, random 120)\n", out + "\n")
+        status, out, err = runs(["g", "-t", "2024-01-01"], "")
+        self.assertEqual(status, 0, err)
+        status, out, err = runs(["i", out], "")
+        self.assertIn("Bits:       192 (timestamp 48, random 144)\n", out + "\n")
+        # -b takes precedence over --minimal.
+        status, out, err = runs(["g", "-t", "2024-01-01", "-b", "256", "--minimal"], "")
+        self.assertEqual(status, 0, err)
+        status, out, err = runs(["i", out], "")
+        self.assertIn("Bits:       256 (timestamp 64, random 192)\n", out + "\n")
 
     def test_usage_errors(self) -> None:
         for argv in [[], ["x"], ["g", "-b", "0"], ["g", "-b", "x"], ["g", "-f", "nope"], ["g", "-t", "yesterday"],

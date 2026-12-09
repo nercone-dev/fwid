@@ -34,8 +34,8 @@ export class FWID {
 
   /**
    * @param {Uint8Array | string | number | null} [arg] bytes, text in any
-   *   format, or a bit length to generate; omitted to generate the smallest
-   *   size that fits the timestamp.
+   *   format, or a bit length to generate; omitted to generate the
+   *   recommended number of bits.
    * @param {Date | null} [date] timestamp to embed when generating (default: now)
    */
   constructor(arg = null, date = null) {
@@ -117,13 +117,22 @@ export class FWID {
   }
 
   /**
-   * Generates the bytes of an FWID of `bits` bits (default: the smallest that fits).
+   * Recommended bit length for the timestamp of `date` (default: now): the
+   * smallest fitting length plus one 32-bit quarter (SPEC.md section 1).
+   */
+  static recommendedBits(date = null) {
+    return FWID.minBits(date) + FWID.BITS_ALIGN;
+  }
+
+  /**
+   * Generates the bytes of an FWID of `bits` bits (default: the recommended
+   * number of bits).
    * @returns {Uint8Array}
    */
   static generate(bits = null, date = null) {
     const ms = FWID.epochMS(date);
     const required = FWID.#bytesFor(ms) * FWID.BITS_ALIGN;
-    bits ??= required;
+    bits ??= required + FWID.BITS_ALIGN;
     FWID.checkBits(bits);
     if (bits < required) throw FWIDError.timestampTooLarge(bits, required);
     const raw = new Uint8Array(bits / 8);

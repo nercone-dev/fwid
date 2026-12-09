@@ -36,9 +36,12 @@ enum Command {
     /// generate FWIDs
     #[command(visible_alias = "g")]
     Generate {
-        /// total bit length, a multiple of 32 (default: the smallest that fits the timestamp)
+        /// total bit length, a multiple of 32 (default: the recommended number of bits)
         #[arg(short, long, value_parser = clap::value_parser!(u64).range(1..))]
         bits: Option<u64>,
+        /// use the smallest bit length that fits the timestamp instead of the recommended one
+        #[arg(long)]
+        minimal: bool,
         /// text format
         #[arg(short, long, value_enum, default_value = "standard")]
         format: TextFormat,
@@ -66,12 +69,24 @@ pub struct CLI;
 impl CLI {
     fn generate(
         bits: Option<usize>,
+        minimal: bool,
         format: Format,
         count: u64,
         time: Option<SystemTime>,
         out: &mut impl Write,
         err: &mut impl Write,
     ) -> io::Result<i32> {
+        let bits = if bits.is_none() && minimal {
+            match FWID::min_bits(time) {
+                Ok(bits) => Some(bits),
+                Err(e) => {
+                    writeln!(err, "fwid: {e}")?;
+                    return Ok(1);
+                }
+            }
+        } else {
+            bits
+        };
         for _ in 0..count {
             let text = FWID::generate(bits, time).and_then(|id| id.text(format));
             match text {
@@ -162,12 +177,12 @@ impl CLI {
             }
         };
         let result = match parsed.command {
-            Command::Generate { bits, format, count, time } => {
+            Command::Generate { bits, minimal, format, count, time } => {
                 let Ok(bits) = bits.map(usize::try_from).transpose() else {
                     let _ = writeln!(err, "fwid: bits out of range");
                     return 2;
                 };
-                Self::generate(bits, format.into(), count, time, out, err)
+                Self::generate(bits, minimal, format.into(), count, time, out, err)
             }
             Command::Inspect { ids } => Self::inspect(ids, stdin, out, err),
         };

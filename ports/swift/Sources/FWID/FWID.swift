@@ -33,7 +33,7 @@ public struct FWID: Hashable, Comparable, CustomStringConvertible, Sendable {
 
     public let raw: [UInt8]
 
-    /// Generates an FWID of the smallest size that fits the current time.
+    /// Generates an FWID of the recommended size for the current time.
     public init() throws {
         self = try FWID.generate()
     }
@@ -105,11 +105,17 @@ public struct FWID: Hashable, Comparable, CustomStringConvertible, Sendable {
         bytes(for: try epochMS(date)) * bitsAlign
     }
 
-    /// Generates an FWID of `bits` bits (default: the smallest that fits).
+    /// Recommended bit length for the timestamp of `date` (default: now):
+    /// the smallest fitting length plus one 32-bit quarter (SPEC.md section 1).
+    public static func recommendedBits(_ date: Date? = nil) throws -> Int {
+        try minBits(date) + bitsAlign
+    }
+
+    /// Generates an FWID of `bits` bits (default: the recommended number of bits).
     public static func generate(bits: Int? = nil, date: Date? = nil) throws -> FWID {
         let ms = try epochMS(date)
         let required = bytes(for: ms) * bitsAlign
-        let bits = bits ?? required
+        let bits = bits ?? required + bitsAlign
         try checkBits(bits)
         guard bits >= required else { throw FWIDError.timestampTooLarge(bits: bits, required: required) }
         let length = bits / 8

@@ -36,6 +36,25 @@ func TestGenerateAndInspect(t *testing.T) {
 	}
 }
 
+func TestMinimalFlag(t *testing.T) {
+	status, out, _ := run([]string{"g", "-t", "2024-01-01", "--minimal"}, "")
+	status, out, _ = run([]string{"i", strings.TrimSpace(out)}, "")
+	if status != 0 || !strings.Contains(out, "Bits:       160 (timestamp 40, random 120)\n") {
+		t.Errorf("minimal: %q (status %d)", out, status)
+	}
+	status, out, _ = run([]string{"g", "-t", "2024-01-01"}, "")
+	status, out, _ = run([]string{"i", strings.TrimSpace(out)}, "")
+	if status != 0 || !strings.Contains(out, "Bits:       192 (timestamp 48, random 144)\n") {
+		t.Errorf("default: %q (status %d)", out, status)
+	}
+	// -b takes precedence over --minimal.
+	status, out, _ = run([]string{"g", "-t", "2024-01-01", "-b", "256", "--minimal"}, "")
+	status, out, _ = run([]string{"i", strings.TrimSpace(out)}, "")
+	if status != 0 || !strings.Contains(out, "Bits:       256 (timestamp 64, random 192)\n") {
+		t.Errorf("-b wins: %q (status %d)", out, status)
+	}
+}
+
 func TestUsageErrors(t *testing.T) {
 	for _, args := range [][]string{{}, {"x"}, {"g", "-b", "0"}, {"g", "-b", "x"}, {"g", "-f", "nope"}, {"g", "-t", "yesterday"}, {"g", "-n"}, {"g", "--zzz"}} {
 		if status, _, _ := run(args, ""); status != 2 {

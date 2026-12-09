@@ -101,11 +101,19 @@ class FWID:
         return FWID.min_bits_for_ms(FWID.epoch_ms(dt))
 
     @staticmethod
+    def recommended_bits_for_ms(ms: int) -> int:
+        return FWID.min_bits_for_ms(ms) + FWID.BITS_ALIGN
+
+    @staticmethod
+    def recommended_bits(dt: Optional[datetime] = None) -> int:
+        return FWID.recommended_bits_for_ms(FWID.epoch_ms(dt))
+
+    @staticmethod
     def generate(bits: Optional[int] = None, dt: Optional[datetime] = None) -> bytes:
         ms = FWID.epoch_ms(dt)
         required = FWID.min_bits_for_ms(ms)
         if bits is None:
-            bits = required
+            bits = FWID.recommended_bits_for_ms(ms)
         FWID.check_bits(bits)
         if ms.bit_length() > bits // 4:
             raise ValueError(f"{bits} bits is too small for this timestamp (need at least {required})")

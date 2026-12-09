@@ -13,6 +13,7 @@ class Command:
 
     name: str
     bits: int | None
+    minimal: bool
     fmt: int
     count: int
     unix_ms: int | None
@@ -21,6 +22,7 @@ class Command:
     def __init__(self, name: str) -> None:
         self.name = name
         self.bits = None
+        self.minimal = False
         self.fmt = FWIDFormat.STANDARD_TEXT
         self.count = 1
         self.unix_ms = None
@@ -43,7 +45,9 @@ options:
 
 generate options:
   -b, --bits BITS       total bit length, a multiple of 32
-                        (default: the smallest that fits the timestamp)
+                        (default: the recommended number of bits)
+      --minimal         use the smallest bit length that fits the timestamp
+                        instead of the recommended one
   -f, --format FORMAT   standard, readable or compact (default: standard)
   -n, --count COUNT     number of FWIDs to generate (default: 1)
   -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
@@ -123,6 +127,9 @@ inspect arguments:
                 i += 1
                 if arg == "-h" or arg == "--help":
                     return Command("help")
+                if arg == "--minimal":
+                    command.minimal = True
+                    continue
                 short = ""
                 value = ""
                 found = False
@@ -172,8 +179,11 @@ inspect arguments:
 
     @staticmethod
     def generate(command: Command, out: list[str]) -> None:
+        bits = command.bits
+        if bits is None and command.minimal:
+            bits = FWID.min_bits(FWID.now_unix_ms() if command.unix_ms is None else command.unix_ms)
         for _ in range(command.count):
-            out.append(FWID.generate(command.bits, command.unix_ms).text(command.fmt))
+            out.append(FWID.generate(bits, command.unix_ms).text(command.fmt))
 
     @staticmethod
     def inspect(texts: list[str], out: list[str], err: list[str]) -> int:

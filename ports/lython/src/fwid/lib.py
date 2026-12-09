@@ -71,6 +71,11 @@ class FWID:
         return FWID.timestamp_bytes(FWID.epoch_ms(unix_ms)) * FWID.BITS_ALIGN
 
     @staticmethod
+    def recommended_bits(unix_ms: int) -> int:
+        """The recommended bit length for the given time: the smallest fitting length plus one 32-bit quarter (SPEC.md section 1). unix_ms is milliseconds since 1970-01-01T00:00:00Z."""
+        return FWID.min_bits(unix_ms) + FWID.BITS_ALIGN
+
+    @staticmethod
     def random_bytes(size: int) -> bytes:
         """size bytes from the operating system's CSPRNG."""
         with open(FWID.ENTROPY_SOURCE, "rb") as source:
@@ -81,11 +86,11 @@ class FWID:
 
     @staticmethod
     def generate(bits: int | None = None, unix_ms: int | None = None) -> "FWID":
-        """Generate an FWID. bits=None chooses the smallest size that fits the timestamp; unix_ms=None means now."""
+        """Generate an FWID. bits=None chooses the recommended size; unix_ms=None means now."""
         ms = FWID.epoch_ms(FWID.now_unix_ms() if unix_ms is None else unix_ms)
         required = FWID.timestamp_bytes(ms) * FWID.BITS_ALIGN
         if bits is None:
-            bits = required
+            bits = required + FWID.BITS_ALIGN
         FWID.check_bits(bits)
         if ms.bit_length() > bits // 4:
             raise ValueError(str(bits) + " bits is too small for this timestamp (need at least " + str(required) + ")")

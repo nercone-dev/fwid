@@ -102,6 +102,7 @@ func at(_ unixMS: Int64) -> Date { Date(timeIntervalSince1970: Double(unixMS) / 
     let ms: UInt64 = 725_760_000_000
     #expect(try FWID.epochMS(t) == ms)
     #expect(try FWID.minBits(t) == 160)
+    #expect(try FWID.recommendedBits(t) == 192)
     for bits in stride(from: 160, through: 512, by: 32) {
         let id = try FWID.generate(bits: bits, date: t)
         #expect(id.bits == bits)
@@ -113,6 +114,17 @@ func at(_ unixMS: Int64) -> Date { Date(timeIntervalSince1970: Double(unixMS) / 
         #expect(Array(field.suffix(5)) == [0xA8, 0xFA, 0xAA, 0xC0, 0x00])
         #expect(field.dropLast(5).allSatisfy { $0 == 0 })
     }
+}
+
+@Test func generateDefaultSizeIsRecommended() throws {
+    #expect(try FWID.generate(date: at(1_704_067_200_000)).bits == 192)
+    // At the epoch the minimum is 32, so the recommendation is 64.
+    #expect(try FWID.generate(date: at(978_307_200_000)).bits == 64)
+    // The recommendation grows with the minimum as time advances.
+    let far = at(978_307_200_000 + (1 << 48))
+    #expect(try FWID.minBits(far) == 224)
+    #expect(try FWID.recommendedBits(far) == 256)
+    #expect(try FWID.generate(date: far).bits == 256)
 }
 
 @Test func generateRejectsBadSizes() throws {
@@ -186,6 +198,21 @@ func runCLI(_ args: [String], stdin: [String] = []) -> (status: Int32, out: Stri
     #expect(fromStdin.status == 1)
     #expect(fromStdin.err.hasPrefix("fwid: bogus: "))
     #expect(fromStdin.out.components(separatedBy: "Format:").count == 3)
+}
+
+@Test func cliMinimalFlag() throws {
+    let g = runCLI(["g", "-t", "2024-01-01", "--minimal"])
+    #expect(g.status == 0)
+    let i = runCLI(["i", g.out.trimmingCharacters(in: .newlines)])
+    #expect(i.out.contains("Bits:       160 (timestamp 40, random 120)\n"))
+    let d = runCLI(["g", "-t", "2024-01-01"])
+    let di = runCLI(["i", d.out.trimmingCharacters(in: .newlines)])
+    #expect(di.out.contains("Bits:       192 (timestamp 48, random 144)\n"))
+    // -b takes precedence over --minimal.
+    let b = runCLI(["g", "-t", "2024-01-01", "-b", "256", "--minimal"])
+    #expect(b.status == 0)
+    let bi = runCLI(["i", b.out.trimmingCharacters(in: .newlines)])
+    #expect(bi.out.contains("Bits:       256 (timestamp 64, random 192)\n"))
 }
 
 @Test func cliUsageErrors() {
