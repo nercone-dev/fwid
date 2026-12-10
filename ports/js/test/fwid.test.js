@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { Base32Crockford, Base32Hex, Base62, FWID, FWIDError, FWIDFormat, ISO8601 } from "../src/index.js";
+import { Base10, Base32Crockford, Base32Hex, Base62, FWID, FWIDError, FWIDFormat, ISO8601 } from "../src/index.js";
 import { CLI } from "../src/cli.js";
 
 const rows = (name) =>
@@ -18,24 +18,46 @@ const code = (c) => (e) => e instanceof FWIDError && e.code === c;
 test("shared vectors", () => {
   const vectors = rows("vectors.tsv");
   assert.ok(vectors.length > 0);
-  for (const [hex, standard, readable, compact, ms] of vectors) {
-    const raw = unhex(hex);
+  for (const [rawHex, standard, readable, compact, decimal, hexText, ms] of vectors) {
+    const raw = unhex(rawHex);
     const id = new FWID(raw);
     assert.equal(id.standardText, standard);
     assert.equal(id.readableText, readable);
     assert.equal(id.compactText, compact);
+    assert.equal(id.decimalText, decimal);
+    assert.equal(id.hexText, hexText);
     if (ms !== "-") assert.equal(String(id.timestampMS), ms);
-    for (const [text, format] of [
-      [standard, FWIDFormat.STANDARD_TEXT],
-      [readable, FWIDFormat.READABLE_TEXT],
-      [compact, FWIDFormat.COMPACT_TEXT],
+    // Each column is parsed by its own format's parser. Detection may
+    // attribute some columns to an earlier format in the order of
+    // SPEC section 5.7, so it is tested separately.
+    for (const [text, parse] of [
+      [standard, FWID.fromStandardText],
+      [decimal, FWID.fromDecimalText],
+      [hexText, FWID.fromHexText],
+      [readable, FWID.fromReadableText],
+      [compact, FWID.fromCompactText],
     ]) {
-      const parsed = FWID.parse(text);
-      assert.equal(parsed.format, format, text);
-      assert.deepEqual(parsed.id.raw, raw, text);
-      assert.equal(FWIDFormat.detect(text), format);
+      const parsed = parse(text);
+      assert.deepEqual(parsed.raw, raw, text);
     }
   }
+});
+
+// SPEC section 5.7: Standard, Decimal, Hex, Readable, Compact; the first
+// format that accepts the whole text wins.
+test("detection order", () => {
+  assert.equal(FWIDFormat.detect("VVVVVVOZ"), FWIDFormat.STANDARD_TEXT);
+  // 32 zeros are valid as both Standard Text (20 bytes) and Hex (16 bytes).
+  assert.equal(FWIDFormat.detect("0".repeat(32)), FWIDFormat.STANDARD_TEXT);
+  // 49 zeros are valid as both Decimal (20 bytes) and Compact Text (36 bytes).
+  assert.equal(FWIDFormat.detect("0".repeat(49)), FWIDFormat.DECIMAL);
+  // Ten digits are Decimal (4 bytes); no other format claims them first.
+  assert.equal(FWIDFormat.detect("1".repeat(10)), FWIDFormat.DECIMAL);
+  // Hex digits that no earlier format accepts; parsing is case-insensitive.
+  assert.equal(FWIDFormat.detect("deadBEEF"), FWIDFormat.HEX);
+  assert.equal(FWIDFormat.detect("ffffffff"), FWIDFormat.HEX);
+  assert.equal(FWIDFormat.detect("4gfFC3"), FWIDFormat.COMPACT_TEXT);
+  assert.equal(FWIDFormat.detect("zzzzzzr"), FWIDFormat.READABLE_TEXT);
 });
 
 test("invalid texts are rejected", () => {
@@ -88,6 +110,33 @@ test("Base62 rejects malformed input", () => {
   for (const text of ["0", "zzzzzz", "00000-", "00000é"]) {
     assert.throws(() => Base62.decode(text), FWIDError, text);
   }
+});
+
+test("Base10 lengths and round trip", () => {
+  assert.deepEqual([0, 1, 4, 16, 32].map(Base10.length), [0, 3, 10, 39, 78]);
+  for (let size = 0; size < 40; size++) {
+    const data = Uint8Array.from({ length: size }, (_, i) => (i * 37 + 11) & 255);
+    const text = Base10.encode(data);
+    assert.equal(text.length, Base10.length(size));
+    assert.deepEqual(Base10.decode(text), data);
+  }
+});
+
+test("Base10 rejects malformed input", () => {
+  for (const text of ["0", "9999999999", "000000000-", "000000000é"]) {
+    assert.throws(() => Base10.decode(text), FWIDError, text);
+  }
+});
+
+test("Decimal and Hex text", () => {
+  const id = new FWID(Uint8Array.from([0xde, 0xad, 0xbe, 0xef]));
+  assert.equal(id.decimalText, "3735928559");
+  assert.equal(id.hexText, "deadbeef");
+  assert.ok(FWID.fromDecimalText("3735928559").equals(id));
+  assert.ok(FWID.fromHexText("DEADBEEF").equals(id));
+  assert.throws(() => FWID.fromDecimalText("4294967296"), FWIDError); // 2^32 does not fit in 4 bytes
+  assert.throws(() => FWID.fromHexText("deadbee"), FWIDError); // an odd number of characters
+  assert.throws(() => FWID.fromHexText("deadbeef0102"), FWIDError); // 6 bytes are not a multiple of 4
 });
 
 test("generate layout", () => {
@@ -196,6 +245,22 @@ test("CLI generate and inspect", () => {
   assert.equal(s.status, 1);
   assert.ok(s.err.startsWith("fwid: bogus: "));
   assert.equal(s.out.split("Format:").length, 3);
+});
+
+test("CLI generate all formats", () => {
+  for (const [format, name] of [
+    ["standard", "Standard Text"],
+    ["readable", "Readable Text"],
+    ["compact", "Compact Text"],
+    ["decimal", "Decimal"],
+    ["hex", "Hex"],
+  ]) {
+    const g = run(["g", "-t", "2024-01-01T00:00:00Z", "-b", "256", "-f", format]);
+    assert.equal(g.status, 0, format);
+    const i = run(["i", g.out.trim()]);
+    assert.equal(i.status, 0, format);
+    assert.ok(i.out.includes(`Format:     ${name}\n`), format);
+  }
 });
 
 test("CLI minimal flag", () => {

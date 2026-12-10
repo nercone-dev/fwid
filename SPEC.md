@@ -74,7 +74,7 @@ The epoch is fixed. Unlike TSID or Snowflake-style schemes, the lifetime cannot 
 
 ## 5. Text Formats
 
-An FWID has three text formats. All of them encode the byte array from [Section 2](#2-binary-layout); none of them contains any extra data.
+An FWID has five text formats. All of them encode the byte array from [Section 2](#2-binary-layout); none of them contains any extra data.
 
 For every format, the parser MUST reject text that decodes to a bit length not allowed by [Section 1](#1-bit-length), and MUST reject any character outside the format's alphabet. An encoder MUST always produce the canonical form defined below.
 
@@ -91,7 +91,7 @@ Parsing rules:
 - The length MUST be a multiple of 8.
 - Padding MUST appear only at the end of the last 8-character block. The number of padding characters in that block MUST be 0, 1, 3, 4 or 6 (that is, 8, 7, 5, 4 or 2 data characters, giving 5, 4, 3, 2 or 1 bytes).
 - Lowercase letters MUST be rejected.
-- The unused low-order bits of the last data character MUST be zero (see [Section 5.4](#54-trailing-bits)).
+- The unused low-order bits of the last data character MUST be zero (see [Section 5.6](#56-trailing-bits)).
 
 ### 5.2 Readable Text
 
@@ -126,7 +126,7 @@ Let `L` be the number of characters excluding hyphens, and `N = B / 8` the numbe
 - Every group except the last MUST be exactly 8 characters. The last group MUST have 1 to 8 characters. This rejects empty groups, leading or trailing hyphens, and consecutive hyphens.
 - Uppercase letters MUST be rejected, so that Readable Text is never confused with Standard Text.
 - `i` and `l` MUST be read as `1`, and `o` MUST be read as `0`, as Crockford's Base32 specifies. `u` MUST be rejected.
-- The unused low-order bits of the last character MUST be zero (see [Section 5.4](#54-trailing-bits)).
+- The unused low-order bits of the last character MUST be zero (see [Section 5.6](#56-trailing-bits)).
 
 Because of the aliases, more than one text can decode to the same identifier. The canonical form is the encoder's output, which never contains `i`, `l` or `o`.
 
@@ -146,15 +146,44 @@ Parsing rules:
 
 Since 62 is not a power of 2, Compact Text cannot be decoded with bit operations; it needs multi-precision arithmetic (or repeated division and multiplication over the byte array). At 256 bits it is 43 characters, about 76% of Standard Text's 56.
 
-### 5.4 Trailing Bits
+### 5.4 Decimal
+
+The byte array read as one big-endian unsigned integer and written in base 10. A format for systems that can only handle decimal numbers.
+
+- Alphabet: `0123456789`.
+- Encoding: the byte array is read as one big-endian unsigned integer and written in base 10, most significant digit first, zero-padded on the left with `0` to a fixed length.
+- Length: the number of base-10 digits of `256^N − 1`, that is the smallest `L` with `10^L ≥ 256^N`. The length is strictly increasing in `N`, so each length belongs to at most one byte count.
+
+Parsing rules:
+
+- The length MUST be the Decimal length of some byte count `N`; otherwise the text MUST be rejected. `N` is then determined by the length.
+- The decoded value MUST be less than `256^N`. A value that does not fit in `N` bytes (for example `9999999999`, which is larger than `2^32 − 1`) MUST be rejected rather than truncated.
+
+Like Compact Text, Decimal Text cannot be decoded with bit operations; it needs multi-precision arithmetic (or repeated division and multiplication over the byte array). At 256 bits it is 78 characters, longer than Standard Text's 56; the format trades length for the ability to travel through decimal-only systems.
+
+### 5.5 Hex
+
+Each byte written as two hexadecimal digits. A format for systems that can only handle hexadecimal numbers, and for reading the raw bytes directly.
+
+- Alphabet: `0123456789abcdef` and `ABCDEF`. Parsing is case-insensitive; the encoder always emits lowercase.
+- Encoding: each byte is written as two hexadecimal digits, most significant digit first.
+- Length: `2 × N` characters, where `N = B / 8` is the number of bytes. `B` is a multiple of 32, so `N` is a multiple of 4 and the length is always a positive multiple of 8.
+
+Parsing rules:
+
+- The length MUST be a positive multiple of 8.
+- Uppercase and lowercase MUST both be accepted; the canonical form is lowercase.
+- There is no padding and no separator. Each character holds exactly four bits of data, so there are no unused bits to check (compare [Section 5.6](#56-trailing-bits)).
+
+### 5.6 Trailing Bits
 
 In Standard Text and Readable Text, the last data character can carry more bits than the remaining data. These unused low-order bits MUST be zero when encoding, and a parser MUST reject text in which they are not zero. Otherwise several texts would decode to the same identifier, and a text could not be compared or used as a key by its characters alone.
 
 Example (32 bits, Readable Text, `L = 7`): 7 characters carry 35 bits for 32 bits of data, so the lowest 3 bits of the 7th character must be zero. `zzzzzzr` (`r` = 24 = `11000₂`) is valid; `zzzzzzs` (25) is not.
 
-### 5.5 Format Detection
+### 5.7 Format Detection
 
-A parser that accepts any text format MUST try Standard Text, then Readable Text, then Compact Text, and use the first format that accepts the whole text. Readable Text is lowercase and Standard Text is uppercase, so those two never overlap. The order makes the result well-defined if a Compact Text happens to also be valid Standard or Readable Text.
+A parser that accepts any text format MUST try Standard Text, then Decimal, then Hex, then Readable Text, then Compact Text, and use the first format that accepts the whole text. Readable Text is lowercase and Standard Text is uppercase, so those two never overlap. A text of only digits or hexadecimal digits can be valid in more than one format: 32 zeros, for example, are valid as both Standard Text (20 bytes) and Hex (16 bytes), and 49 zeros are valid as both Decimal (20 bytes) and Compact Text (36 bytes). Trying Standard first of all, then Decimal and Hex, and then Readable and Compact makes the result well-defined: the first format in this order that accepts the whole text wins, even when a later format would decode the text to different bytes.
 
 ## 6. Collision Probability
 
@@ -176,4 +205,4 @@ Identifiers with different timestamps never collide. The figures below are the w
 
 ## 8. Test Vectors
 
-`testdata/vectors.tsv` lists raw bytes with their expected Standard, Readable and Compact texts and timestamp. `testdata/invalid.tsv` lists texts that every parser must reject.
+`testdata/vectors.tsv` lists raw bytes with their expected Standard, Readable, Compact, Decimal and Hex texts and timestamp. `testdata/invalid.tsv` lists texts that every parser must reject.

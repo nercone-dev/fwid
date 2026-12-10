@@ -1,5 +1,4 @@
 # Texts that every FWID text parser must reject. One per line; blank lines and lines starting with # are ignored.
-00000000
 0000001Z
 0000000Z00000000
 0000000z-0000000z
@@ -12,3 +11,5 @@ ABCDEFGH
 0000000Z-0000000Z
 ſ000000
 zzzzzzß
+9999999999
+000000000

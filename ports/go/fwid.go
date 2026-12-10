@@ -5,11 +5,14 @@ package fwid
 
 import (
 	"crypto/rand"
+	"encoding/hex"
 	"math"
 	"math/bits"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/nercone-dev/fwid/ports/go/base10"
 	"github.com/nercone-dev/fwid/ports/go/base32crockford"
 	"github.com/nercone-dev/fwid/ports/go/base32hex"
 	"github.com/nercone-dev/fwid/ports/go/base62"
@@ -23,6 +26,8 @@ const (
 	StandardText
 	ReadableText
 	CompactText
+	Decimal
+	Hex
 )
 
 // Name returns the human-readable name of the format.
@@ -36,6 +41,10 @@ func (f Format) Name() string {
 		return "Readable Text"
 	case CompactText:
 		return "Compact Text"
+	case Decimal:
+		return "Decimal"
+	case Hex:
+		return "Hex"
 	}
 	return "Unknown"
 }
@@ -43,7 +52,7 @@ func (f Format) Name() string {
 func (f Format) String() string { return f.Name() }
 
 // Detect returns the text format of text; the first format that parses wins,
-// in the order Standard, Readable, Compact.
+// in the order Standard, Decimal, Hex, Readable, Compact.
 func Detect(text string) (Format, error) {
 	format, _, err := Parse(text)
 	return format, err
@@ -104,10 +113,58 @@ func FromCompactText(text string) (FWID, error) {
 	return FromBytes(raw)
 }
 
+func FromDecimalText(text string) (FWID, error) {
+	raw, err := base10.Decode(text)
+	if err != nil {
+		return FWID{}, err
+	}
+	return FromBytes(raw)
+}
+
+func hexIndex(c byte) (byte, bool) {
+	switch {
+	case c >= '0' && c <= '9':
+		return c - '0', true
+	case c >= 'a' && c <= 'f':
+		return c - 'a' + 10, true
+	case c >= 'A' && c <= 'F':
+		return c - 'A' + 10, true
+	}
+	return 0, false
+}
+
+func FromHexText(text string) (FWID, error) {
+	raw := make([]byte, 0, len(text)/2)
+	for i := 0; i < len(text); i += 2 {
+		if i+1 >= len(text) {
+			// An odd number of characters cannot encode whole bytes.
+			return FWID{}, ErrBits
+		}
+		hi, ok := hexIndex(text[i])
+		if !ok {
+			r, _ := utf8.DecodeRuneInString(text[i:])
+			return FWID{}, CharacterError{r}
+		}
+		lo, ok := hexIndex(text[i+1])
+		if !ok {
+			r, _ := utf8.DecodeRuneInString(text[i+1:])
+			return FWID{}, CharacterError{r}
+		}
+		raw = append(raw, hi<<4|lo)
+	}
+	return FromBytes(raw)
+}
+
 // Parse parses text in any text format and reports which one matched.
 func Parse(text string) (Format, FWID, error) {
 	if id, err := FromStandardText(text); err == nil {
 		return StandardText, id, nil
+	}
+	if id, err := FromDecimalText(text); err == nil {
+		return Decimal, id, nil
+	}
+	if id, err := FromHexText(text); err == nil {
+		return Hex, id, nil
 	}
 	if id, err := FromReadableText(text); err == nil {
 		return ReadableText, id, nil
@@ -240,6 +297,10 @@ func (f FWID) Text(format Format) (string, error) {
 		return f.ReadableText(), nil
 	case CompactText:
 		return f.CompactText(), nil
+	case Decimal:
+		return f.DecimalText(), nil
+	case Hex:
+		return f.HexText(), nil
 	}
 	return "", ErrNotTextFormat
 }
@@ -260,6 +321,10 @@ func (f FWID) ReadableText() string {
 }
 
 func (f FWID) CompactText() string { return base62.Encode([]byte(f.raw)) }
+
+func (f FWID) DecimalText() string { return base10.Encode([]byte(f.raw)) }
+
+func (f FWID) HexText() string { return hex.EncodeToString([]byte(f.raw)) }
 
 func (f FWID) String() string { return f.StandardText() }
 

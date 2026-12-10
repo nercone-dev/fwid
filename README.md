@@ -21,6 +21,8 @@ The timestamp is the number of milliseconds since 2001-01-01 00:00:00 UTC. Becau
 | Standard Text | Base32 Hex, `Z` as padding | `00NNTHJS00TETRA0QEQOA000000000001LISHPGZ` |
 | Readable Text | Crockford's Base32, lowercase, no padding, hyphen every 8 characters | `00qqxhkw-00xexva0-tetra000-00000000-1njwhsg` |
 | Compact Text | Base62, fixed length | `007h3WQ0lRIoEEs6MANGd9PJQhKTtetra` |
+| Decimal | Base10, fixed length | `0004549137933351475042042133032241239529248939600853190886` |
+| Hex | Hexadecimal, two lowercase digits per byte | `002f7ec67c003aeeed40d3b585000000000000000d65c8e6` |
 
 See [SPEC.md](SPEC.md) for the full specification: bit lengths, layout, overflow rules, text formats and their parsing rules, collision probability and overflow times.
 

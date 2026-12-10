@@ -5,6 +5,8 @@ public enum FWIDFormat: Equatable, Hashable, Sendable {
     case standardText
     case readableText
     case compactText
+    case decimal
+    case hex
 
     public var name: String {
         switch self {
@@ -12,11 +14,13 @@ public enum FWIDFormat: Equatable, Hashable, Sendable {
         case .standardText: return "Standard Text"
         case .readableText: return "Readable Text"
         case .compactText: return "Compact Text"
+        case .decimal: return "Decimal"
+        case .hex: return "Hex"
         }
     }
 
     /// Detects the text format of `text`; the first format that parses wins,
-    /// in the order Standard, Readable, Compact.
+    /// in the order Standard, Decimal, Hex, Readable, Compact.
     public static func detect(_ text: String) throws -> FWIDFormat {
         try FWID.parse(text).format
     }
@@ -71,9 +75,45 @@ public struct FWID: Hashable, Comparable, CustomStringConvertible, Sendable {
         try FWID(bytes: Base62.decode(text))
     }
 
+    public static func fromDecimalText(_ text: String) throws -> FWID {
+        try FWID(bytes: Base10.decode(text))
+    }
+
+    public static func fromHexText(_ text: String) throws -> FWID {
+        func digit(_ c: UInt8) -> UInt8? {
+            switch c {
+            case UInt8(ascii: "0")...UInt8(ascii: "9"): return c - UInt8(ascii: "0")
+            case UInt8(ascii: "a")...UInt8(ascii: "f"): return c - UInt8(ascii: "a") + 10
+            case UInt8(ascii: "A")...UInt8(ascii: "F"): return c - UInt8(ascii: "A") + 10
+            default: return nil
+            }
+        }
+        let bytes = Array(text.utf8)
+        var raw = [UInt8]()
+        raw.reserveCapacity(bytes.count / 2)
+        var i = 0
+        while i < bytes.count {
+            guard i + 1 < bytes.count else {
+                // An odd number of characters cannot encode whole bytes.
+                throw FWIDError.bits
+            }
+            guard let high = digit(bytes[i]), let low = digit(bytes[i + 1]) else {
+                let offender = String(decoding: bytes, as: UTF8.self).first { ch in
+                    !(ch.asciiValue.map { digit($0) != nil } ?? false)
+                }
+                throw FWIDError.character(offender ?? "\u{FFFD}")
+            }
+            raw.append(high << 4 | low)
+            i += 2
+        }
+        return try FWID(bytes: raw)
+    }
+
     /// Parses `text` in any text format and reports which one matched.
     public static func parse(_ text: String) throws -> (format: FWIDFormat, id: FWID) {
         if let id = try? fromStandardText(text) { return (.standardText, id) }
+        if let id = try? fromDecimalText(text) { return (.decimal, id) }
+        if let id = try? fromHexText(text) { return (.hex, id) }
         if let id = try? fromReadableText(text) { return (.readableText, id) }
         if let id = try? fromCompactText(text) { return (.compactText, id) }
         throw FWIDError.unknownFormat
@@ -159,6 +199,8 @@ public struct FWID: Hashable, Comparable, CustomStringConvertible, Sendable {
         case .standardText: return standardText
         case .readableText: return readableText
         case .compactText: return compactText
+        case .decimal: return decimalText
+        case .hex: return hexText
         case .unformatted: throw FWIDError.notTextFormat
         }
     }
@@ -177,6 +219,19 @@ public struct FWID: Hashable, Comparable, CustomStringConvertible, Sendable {
     }
 
     public var compactText: String { Base62.encode(raw) }
+
+    public var decimalText: String { Base10.encode(raw) }
+
+    public var hexText: String {
+        let digits = Array("0123456789abcdef".utf8)
+        var out = [UInt8]()
+        out.reserveCapacity(raw.count * 2)
+        for b in raw {
+            out.append(digits[Int(b >> 4)])
+            out.append(digits[Int(b & 15)])
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
 
     public var description: String { standardText }
 

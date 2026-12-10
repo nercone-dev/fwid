@@ -23,7 +23,7 @@ generate options:
                         (default: the recommended number of bits)
       --minimal         use the smallest bit length that fits the timestamp
                         instead of the recommended one
-  -f, --format FORMAT   standard, readable or compact (default: standard)
+  -f, --format FORMAT   compact, decimal, hex, readable or standard (default: standard)
   -n, --count COUNT     number of FWIDs to generate (default: 1)
   -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
                         (default: now)
@@ -37,6 +37,8 @@ inspect arguments:
     standard: FWIDFormat.STANDARD_TEXT,
     readable: FWIDFormat.READABLE_TEXT,
     compact: FWIDFormat.COMPACT_TEXT,
+    decimal: FWIDFormat.DECIMAL,
+    hex: FWIDFormat.HEX,
   };
 
   static #positive(text) {
@@ -49,7 +51,7 @@ inspect arguments:
 
   static #format(text) {
     if (!Object.hasOwn(CLI.FORMATS, text)) {
-      throw new UsageError(`invalid choice: ${JSON.stringify(text)} (choose from compact, readable, standard)`);
+      throw new UsageError(`invalid choice: ${JSON.stringify(text)} (choose from compact, decimal, hex, readable, standard)`);
     }
     return CLI.FORMATS[text];
   }
@@ -125,10 +127,6 @@ inspect arguments:
     throw new UsageError(`argument COMMAND: invalid choice: ${JSON.stringify(name)} (choose from generate, g, inspect, i)`);
   }
 
-  static #hex(bytes) {
-    return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-  }
-
   static #describe(text) {
     const { format, id } = FWID.parse(text);
     const ms = id.timestampMS;
@@ -136,10 +134,11 @@ inspect arguments:
       `Format:     ${format}`,
       `Bits:       ${id.bits} (timestamp ${id.bitsTimestamp}, random ${id.bitsRandom})`,
       `Timestamp:  ${ISO8601.format(id.timestamp)} (${ms} ms)`,
-      `Hex:        ${CLI.#hex(id.raw)}`,
       `Standard:   ${id.standardText}`,
       `Readable:   ${id.readableText}`,
       `Compact:    ${id.compactText}`,
+      `Decimal:    ${id.decimalText}`,
+      `Hex:        ${id.hexText}`,
       "",
     ].join("\n");
   }

@@ -1,6 +1,6 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use fwid::{Base32Crockford, Base32Hex, Base62, Error, Format, FWID, ISO8601};
+use fwid::{Base10, Base32Crockford, Base32Hex, Base62, Error, Format, FWID, ISO8601};
 
 const VECTORS: &str = include_str!("../../../testdata/vectors.tsv");
 const INVALID: &str = include_str!("../../../testdata/invalid.tsv");
@@ -29,21 +29,46 @@ fn shared_vectors() {
         assert_eq!(id.standard_text(), f[1]);
         assert_eq!(id.readable_text(), f[2]);
         assert_eq!(id.compact_text(), f[3]);
-        if f[4] != "-" {
-            assert_eq!(id.timestamp_ms().unwrap().to_string(), f[4]);
+        assert_eq!(id.decimal_text(), f[4]);
+        assert_eq!(id.hex_text(), f[5]);
+        if f[6] != "-" {
+            assert_eq!(id.timestamp_ms().unwrap().to_string(), f[6]);
         }
-        for (text, format) in [
-            (f[1], Format::StandardText),
-            (f[2], Format::ReadableText),
-            (f[3], Format::CompactText),
-        ] {
-            let (detected, parsed) = FWID::parse(text).unwrap();
-            assert_eq!(detected, format, "{text}");
+        // Each column is parsed by its own format's parser. Detection may
+        // attribute some columns to an earlier format in the order of
+        // SPEC section 5.7, so it is tested separately.
+        let columns: [(&str, fn(&str) -> Result<FWID, Error>); 5] = [
+            (f[1], FWID::from_standard_text),
+            (f[4], FWID::from_decimal_text),
+            (f[5], FWID::from_hex_text),
+            (f[2], FWID::from_readable_text),
+            (f[3], FWID::from_compact_text),
+        ];
+        for (text, parse) in columns {
+            let parsed = parse(text).unwrap();
             assert_eq!(parsed.as_bytes(), raw.as_slice(), "{text}");
         }
         n += 1;
     }
     assert!(n > 0);
+}
+
+// SPEC section 5.7: Standard, Decimal, Hex, Readable, Compact; the first
+// format that accepts the whole text wins.
+#[test]
+fn detection_order() {
+    assert_eq!(Format::detect("VVVVVVOZ"), Ok(Format::StandardText));
+    // 32 zeros are valid as both Standard Text (20 bytes) and Hex (16 bytes).
+    assert_eq!(Format::detect(&"0".repeat(32)), Ok(Format::StandardText));
+    // 49 zeros are valid as both Decimal (20 bytes) and Compact Text (36 bytes).
+    assert_eq!(Format::detect(&"0".repeat(49)), Ok(Format::Decimal));
+    // Ten digits are Decimal (4 bytes); no other format claims them first.
+    assert_eq!(Format::detect(&"1".repeat(10)), Ok(Format::Decimal));
+    // Hex digits that no earlier format accepts; parsing is case-insensitive.
+    assert_eq!(Format::detect("deadBEEF"), Ok(Format::Hex));
+    assert_eq!(Format::detect("ffffffff"), Ok(Format::Hex));
+    assert_eq!(Format::detect("4gfFC3"), Ok(Format::CompactText));
+    assert_eq!(Format::detect("zzzzzzr"), Ok(Format::ReadableText));
 }
 
 #[test]
@@ -113,6 +138,41 @@ fn base62_rejects_malformed_input() {
     assert!(Base62::decode("zzzzzz").is_err()); // 62^6-1 > 2^32-1
     assert!(Base62::decode("00000-").is_err());
     assert!(Base62::decode("00000\u{e9}").is_err());
+}
+
+#[test]
+fn base10_lengths_and_roundtrip() {
+    assert_eq!(Base10::length(0), 0);
+    assert_eq!(Base10::length(1), 3);
+    assert_eq!(Base10::length(4), 10);
+    assert_eq!(Base10::length(16), 39);
+    assert_eq!(Base10::length(32), 78);
+    for size in 0..40usize {
+        let data: Vec<u8> = (0..size).map(|i| (i * 37 + 11) as u8).collect();
+        let text = Base10::encode(&data);
+        assert_eq!(text.len(), Base10::length(size));
+        assert_eq!(Base10::decode(&text).unwrap(), data);
+    }
+}
+
+#[test]
+fn base10_rejects_malformed_input() {
+    assert!(Base10::decode("0").is_err()); // no byte length has one character
+    assert!(Base10::decode("9999999999").is_err()); // 10^10-1 > 2^32-1
+    assert!(Base10::decode("000000000-").is_err());
+    assert!(Base10::decode("000000000\u{e9}").is_err());
+}
+
+#[test]
+fn decimal_and_hex_text() {
+    let id = FWID::from_bytes(vec![0xde, 0xad, 0xbe, 0xef]).unwrap();
+    assert_eq!(id.decimal_text(), "3735928559");
+    assert_eq!(id.hex_text(), "deadbeef");
+    assert_eq!(FWID::from_decimal_text("3735928559").unwrap(), id);
+    assert_eq!(FWID::from_hex_text("DEADBEEF").unwrap(), id);
+    assert!(FWID::from_decimal_text("4294967296").is_err()); // 2^32 does not fit in 4 bytes
+    assert!(FWID::from_hex_text("deadbee").is_err()); // an odd number of characters
+    assert!(FWID::from_hex_text("deadbeef0102").is_err()); // 6 bytes are not a multiple of 4
 }
 
 #[test]

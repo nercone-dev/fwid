@@ -5,7 +5,7 @@ from enum import Enum
 from typing import Optional, Union
 from datetime import datetime, timedelta, timezone
 
-from .helpers import Base32Crockford, Base32Hex, Base62
+from .helpers import Base10, Base32Crockford, Base32Hex, Base62
 
 class FWIDFormat(Enum):
     UNFORMATTED = "Unformatted"
@@ -13,6 +13,8 @@ class FWIDFormat(Enum):
     STANDARD_TEXT = "Standard Text"
     READABLE_TEXT = "Readable Text"
     COMPACT_TEXT  = "Compact Text"
+    DECIMAL = "Decimal"
+    HEX = "Hex"
 
     @staticmethod
     def detect(arg: Union[bytes, str]) -> FWIDFormat:
@@ -21,6 +23,8 @@ class FWIDFormat(Enum):
         elif isinstance(arg, str):
             parsers = (
                 (FWIDFormat.STANDARD_TEXT, FWID.from_standard_text),
+                (FWIDFormat.DECIMAL, FWID.from_decimal_text),
+                (FWIDFormat.HEX, FWID.from_hex_text),
                 (FWIDFormat.READABLE_TEXT, FWID.from_readable_text),
                 (FWIDFormat.COMPACT_TEXT, FWID.from_compact_text),
             )
@@ -68,7 +72,8 @@ class FWID:
 
     @staticmethod
     def from_text(text: str) -> "FWID":
-        for parse in (FWID.from_standard_text, FWID.from_readable_text, FWID.from_compact_text):
+        for parse in (FWID.from_standard_text, FWID.from_decimal_text, FWID.from_hex_text,
+                      FWID.from_readable_text, FWID.from_compact_text):
             try:
                 return parse(text)
             except ValueError:
@@ -91,6 +96,19 @@ class FWID:
     @staticmethod
     def from_compact_text(text: str) -> "FWID":
         return FWID(Base62.decode(text))
+
+    @staticmethod
+    def from_decimal_text(text: str) -> "FWID":
+        return FWID(Base10.decode(text))
+
+    @staticmethod
+    def from_hex_text(text: str) -> "FWID":
+        for ch in text:
+            if ch not in "0123456789abcdefABCDEF":
+                raise ValueError(f"Invalid character: {ch!r}")
+        if len(text) % 2 != 0:
+            raise ValueError("Hex Text length must be even")
+        return FWID(bytes.fromhex(text))
 
     @staticmethod
     def min_bits_for_ms(ms: int) -> int:
@@ -149,6 +167,10 @@ class FWID:
             return self.readable_text
         if format == FWIDFormat.COMPACT_TEXT:
             return self.compact_text
+        if format == FWIDFormat.DECIMAL:
+            return self.decimal_text
+        if format == FWIDFormat.HEX:
+            return self.hex_text
         raise ValueError(f"Format '{format.value}' is not Text-based Format")
 
     @property
@@ -163,6 +185,14 @@ class FWID:
     @property
     def compact_text(self) -> str:
         return Base62.encode(self.raw)
+
+    @property
+    def decimal_text(self) -> str:
+        return Base10.encode(self.raw)
+
+    @property
+    def hex_text(self) -> str:
+        return self.raw.hex()
 
     def __bytes__(self) -> bytes:
         return self.raw

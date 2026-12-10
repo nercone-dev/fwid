@@ -11,6 +11,7 @@ import (
 	"time"
 
 	fwid "github.com/nercone-dev/fwid/ports/go"
+	"github.com/nercone-dev/fwid/ports/go/base10"
 	"github.com/nercone-dev/fwid/ports/go/base32crockford"
 	"github.com/nercone-dev/fwid/ports/go/base32hex"
 	"github.com/nercone-dev/fwid/ports/go/base62"
@@ -48,20 +49,56 @@ func TestSharedVectors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if id.StandardText() != f[1] || id.ReadableText() != f[2] || id.CompactText() != f[3] {
-			t.Errorf("%s: texts differ: %s %s %s", f[0], id.StandardText(), id.ReadableText(), id.CompactText())
+		if id.StandardText() != f[1] || id.ReadableText() != f[2] || id.CompactText() != f[3] ||
+			id.DecimalText() != f[4] || id.HexText() != f[5] {
+			t.Errorf("%s: texts differ: %s %s %s %s %s", f[0],
+				id.StandardText(), id.ReadableText(), id.CompactText(), id.DecimalText(), id.HexText())
 		}
-		if f[4] != "-" {
-			if ms, err := id.TimestampMS(); err != nil || strconv.FormatUint(ms, 10) != f[4] {
-				t.Errorf("%s: timestamp %d %v, want %s", f[0], ms, err, f[4])
+		if f[6] != "-" {
+			if ms, err := id.TimestampMS(); err != nil || strconv.FormatUint(ms, 10) != f[6] {
+				t.Errorf("%s: timestamp %d %v, want %s", f[0], ms, err, f[6])
 			}
 		}
-		for i, format := range []fwid.Format{fwid.StandardText, fwid.ReadableText, fwid.CompactText} {
-			text := f[1+i]
-			detected, parsed, err := fwid.Parse(text)
-			if err != nil || detected != format || !bytes.Equal(parsed.Bytes(), raw) {
-				t.Errorf("%s: parse = %v %v %v, want %v", text, detected, parsed, err, format)
+		// Each column is parsed by its own format's parser. Detection may
+		// attribute some columns to an earlier format in the order of
+		// SPEC section 5.7, so it is tested separately.
+		parsers := []struct {
+			text  string
+			parse func(string) (fwid.FWID, error)
+		}{
+			{f[1], fwid.FromStandardText},
+			{f[4], fwid.FromDecimalText},
+			{f[5], fwid.FromHexText},
+			{f[2], fwid.FromReadableText},
+			{f[3], fwid.FromCompactText},
+		}
+		for _, p := range parsers {
+			parsed, err := p.parse(p.text)
+			if err != nil || !bytes.Equal(parsed.Bytes(), raw) {
+				t.Errorf("%s: parse %q = %v %v", f[0], p.text, parsed, err)
 			}
+		}
+	}
+}
+
+// SPEC section 5.7: Standard, Decimal, Hex, Readable, Compact; the first
+// format that accepts the whole text wins.
+func TestDetectionOrder(t *testing.T) {
+	for _, c := range []struct {
+		text string
+		want fwid.Format
+	}{
+		{"VVVVVVOZ", fwid.StandardText},
+		{strings.Repeat("0", 32), fwid.StandardText}, // valid as Standard (20 bytes) and Hex (16 bytes)
+		{strings.Repeat("0", 49), fwid.Decimal},      // valid as Decimal (20 bytes) and Compact (36 bytes)
+		{strings.Repeat("1", 10), fwid.Decimal},
+		{"deadBEEF", fwid.Hex},
+		{"ffffffff", fwid.Hex},
+		{"4gfFC3", fwid.CompactText},
+		{"zzzzzzr", fwid.ReadableText},
+	} {
+		if got, err := fwid.Detect(c.text); err != nil || got != c.want {
+			t.Errorf("Detect(%q) = %v, %v; want %v", c.text, got, err, c.want)
 		}
 	}
 }
@@ -152,6 +189,63 @@ func TestBase62RejectsMalformedInput(t *testing.T) {
 	}
 }
 
+func TestBase10LengthsAndRoundTrip(t *testing.T) {
+	for size, want := range map[int]int{0: 0, 1: 3, 4: 10, 16: 39, 32: 78} {
+		if got := base10.Length(size); got != want {
+			t.Errorf("Length(%d) = %d, want %d", size, got, want)
+		}
+	}
+	for size := 0; size < 40; size++ {
+		data := make([]byte, size)
+		for i := range data {
+			data[i] = byte(i*37 + 11)
+		}
+		text := base10.Encode(data)
+		if len(text) != base10.Length(size) {
+			t.Errorf("size %d: len = %d", size, len(text))
+		}
+		if got, err := base10.Decode(text); err != nil || !bytes.Equal(got, data) {
+			t.Errorf("size %d: round trip = %x, %v", size, got, err)
+		}
+	}
+}
+
+func TestBase10RejectsMalformedInput(t *testing.T) {
+	for _, text := range []string{"0", "9999999999", "000000000-", "000000000é"} {
+		if _, err := base10.Decode(text); err == nil {
+			t.Errorf("%q accepted", text)
+		}
+	}
+}
+
+func TestDecimalAndHexText(t *testing.T) {
+	id, err := fwid.FromBytes([]byte{0xde, 0xad, 0xbe, 0xef})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := id.DecimalText(); got != "3735928559" {
+		t.Errorf("DecimalText = %q", got)
+	}
+	if got := id.HexText(); got != "deadbeef" {
+		t.Errorf("HexText = %q", got)
+	}
+	if got, err := fwid.FromDecimalText("3735928559"); err != nil || got != id {
+		t.Errorf("FromDecimalText = %v, %v", got, err)
+	}
+	if got, err := fwid.FromHexText("DEADBEEF"); err != nil || got != id {
+		t.Errorf("FromHexText = %v, %v", got, err)
+	}
+	if _, err := fwid.FromDecimalText("4294967296"); err == nil { // 2^32 does not fit in 4 bytes
+		t.Error("4294967296 accepted")
+	}
+	if _, err := fwid.FromHexText("deadbee"); err == nil { // an odd number of characters
+		t.Error("odd-length hex accepted")
+	}
+	if _, err := fwid.FromHexText("deadbeef0102"); err == nil { // 6 bytes are not a multiple of 4
+		t.Error("6-byte hex accepted")
+	}
+}
+
 func TestGenerateLayout(t *testing.T) {
 	when := at(1_704_067_200_000)
 	const ms = 725_760_000_000
@@ -194,7 +288,7 @@ func TestGenerateDefaultSizeIsRecommended(t *testing.T) {
 		t.Errorf("epoch: bits = %d, %v", id.Bits(), err)
 	}
 	// The recommendation grows with the minimum as time advances.
-	far := fwid.EpochUnixMS + 1<<48
+	far := int64(fwid.EpochUnixMS + 1<<48)
 	if id, err := fwid.Generate(0, at(far)); err != nil || id.Bits() != 256 {
 		t.Errorf("far future: bits = %d, %v", id.Bits(), err)
 	}

@@ -12,6 +12,8 @@ class CLI:
         "standard": FWIDFormat.STANDARD_TEXT,
         "readable": FWIDFormat.READABLE_TEXT,
         "compact": FWIDFormat.COMPACT_TEXT,
+        "decimal": FWIDFormat.DECIMAL,
+        "hex": FWIDFormat.HEX,
     }
 
     @staticmethod
@@ -90,10 +92,11 @@ class CLI:
             print(f"Format:     {fmt.value}")
             print(f"Bits:       {fwid.bits} (timestamp {fwid.bits_timestamp}, random {fwid.bits_random})")
             print(f"Timestamp:  {timestamp} ({fwid.timestamp_ms} ms)")
-            print(f"Hex:        {fwid.raw.hex()}")
             print(f"Standard:   {fwid.standard_text}")
             print(f"Readable:   {fwid.readable_text}")
             print(f"Compact:    {fwid.compact_text}")
+            print(f"Decimal:    {fwid.decimal_text}")
+            print(f"Hex:        {fwid.hex_text}")
         return status
 
     @staticmethod

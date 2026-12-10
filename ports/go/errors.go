@@ -30,3 +30,8 @@ type TimestampTooLargeError struct{ Bits, Required int }
 func (e TimestampTooLargeError) Error() string {
 	return fmt.Sprintf("%d bits is too small for this timestamp (need at least %d)", e.Bits, e.Required)
 }
+
+// CharacterError reports a character outside the alphabet.
+type CharacterError struct{ Char rune }
+
+func (e CharacterError) Error() string { return fmt.Sprintf("Invalid character: %q", e.Char) }

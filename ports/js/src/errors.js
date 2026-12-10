@@ -54,6 +54,12 @@ export class FWIDError extends Error {
   static base62Range() {
     return new FWIDError("base62Range", "Value out of range");
   }
+  static base10Length() {
+    return new FWIDError("base10Length", "Invalid Base10 length");
+  }
+  static base10Range() {
+    return new FWIDError("base10Range", "Value out of range");
+  }
   static character(char) {
     return new FWIDError("character", `Invalid character: ${JSON.stringify(char)}`);
   }

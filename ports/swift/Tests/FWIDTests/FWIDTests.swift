@@ -34,13 +34,41 @@ func at(_ unixMS: Int64) -> Date { Date(timeIntervalSince1970: Double(unixMS) / 
         #expect(id.standardText == f[1])
         #expect(id.readableText == f[2])
         #expect(id.compactText == f[3])
-        if f[4] != "-" { #expect(try String(id.timestampMS) == f[4]) }
-        for (text, format) in [(f[1], FWIDFormat.standardText), (f[2], .readableText), (f[3], .compactText)] {
-            let parsed = try FWID.parse(text)
-            #expect(parsed.format == format, "\(text)")
-            #expect(parsed.id.raw == raw, "\(text)")
+        #expect(id.decimalText == f[4])
+        #expect(id.hexText == f[5])
+        if f[6] != "-" { #expect(try String(id.timestampMS) == f[6]) }
+        // Each column is parsed by its own format's parser. Detection may
+        // attribute some columns to an earlier format in the order of
+        // SPEC section 5.7, so it is tested separately.
+        let columns: [(text: String, parse: (String) throws -> FWID)] = [
+            (f[1], FWID.fromStandardText),
+            (f[4], FWID.fromDecimalText),
+            (f[5], FWID.fromHexText),
+            (f[2], FWID.fromReadableText),
+            (f[3], FWID.fromCompactText),
+        ]
+        for column in columns {
+            let parsed = try column.parse(column.text)
+            #expect(parsed.raw == raw, "\(column.text)")
         }
     }
+}
+
+// SPEC section 5.7: Standard, Decimal, Hex, Readable, Compact; the first
+// format that accepts the whole text wins.
+@Test func detectionOrder() throws {
+    #expect(try FWIDFormat.detect("VVVVVVOZ") == .standardText)
+    // 32 zeros are valid as both Standard Text (20 bytes) and Hex (16 bytes).
+    #expect(try FWIDFormat.detect(String(repeating: "0", count: 32)) == .standardText)
+    // 49 zeros are valid as both Decimal (20 bytes) and Compact Text (36 bytes).
+    #expect(try FWIDFormat.detect(String(repeating: "0", count: 49)) == .decimal)
+    // Ten digits are Decimal (4 bytes); no other format claims them first.
+    #expect(try FWIDFormat.detect(String(repeating: "1", count: 10)) == .decimal)
+    // Hex digits that no earlier format accepts; parsing is case-insensitive.
+    #expect(try FWIDFormat.detect("deadBEEF") == .hex)
+    #expect(try FWIDFormat.detect("ffffffff") == .hex)
+    #expect(try FWIDFormat.detect("4gfFC3") == .compactText)
+    #expect(try FWIDFormat.detect("zzzzzzr") == .readableText)
 }
 
 @Test func invalidTextsAreRejected() throws {
@@ -95,6 +123,37 @@ func at(_ unixMS: Int64) -> Date { Date(timeIntervalSince1970: Double(unixMS) / 
     for text in ["0", "zzzzzz", "00000-", "00000\u{e9}"] {
         #expect(throws: FWIDError.self, "\(text)") { try Base62.decode(text) }
     }
+}
+
+@Test func base10LengthsAndRoundTrip() throws {
+    #expect(Base10.length(0) == 0)
+    #expect(Base10.length(1) == 3)
+    #expect(Base10.length(4) == 10)
+    #expect(Base10.length(16) == 39)
+    #expect(Base10.length(32) == 78)
+    for size in 0..<40 {
+        let data = (0..<size).map { UInt8(truncatingIfNeeded: $0 * 37 + 11) }
+        let text = Base10.encode(data)
+        #expect(text.utf8.count == Base10.length(size))
+        #expect(try Base10.decode(text) == data)
+    }
+}
+
+@Test func base10RejectsMalformedInput() {
+    for text in ["0", "9999999999", "000000000-", "000000000\u{e9}"] {
+        #expect(throws: FWIDError.self, "\(text)") { try Base10.decode(text) }
+    }
+}
+
+@Test func decimalAndHexText() throws {
+    let id = try FWID(bytes: [0xde, 0xad, 0xbe, 0xef])
+    #expect(id.decimalText == "3735928559")
+    #expect(id.hexText == "deadbeef")
+    #expect(try FWID.fromDecimalText("3735928559") == id)
+    #expect(try FWID.fromHexText("DEADBEEF") == id)
+    #expect(throws: FWIDError.self) { try FWID.fromDecimalText("4294967296") } // 2^32 does not fit in 4 bytes
+    #expect(throws: FWIDError.self) { try FWID.fromHexText("deadbee") } // an odd number of characters
+    #expect(throws: FWIDError.self) { try FWID.fromHexText("deadbeef0102") } // 6 bytes are not a multiple of 4
 }
 
 @Test func generateLayout() throws {
@@ -198,6 +257,22 @@ func runCLI(_ args: [String], stdin: [String] = []) -> (status: Int32, out: Stri
     #expect(fromStdin.status == 1)
     #expect(fromStdin.err.hasPrefix("fwid: bogus: "))
     #expect(fromStdin.out.components(separatedBy: "Format:").count == 3)
+}
+
+@Test func cliGenerateAllFormats() throws {
+    for (format, name) in [
+        ("standard", "Standard Text"),
+        ("readable", "Readable Text"),
+        ("compact", "Compact Text"),
+        ("decimal", "Decimal"),
+        ("hex", "Hex"),
+    ] {
+        let g = runCLI(["g", "-t", "2024-01-01T00:00:00Z", "-b", "256", "-f", format])
+        #expect(g.status == 0, "\(format)")
+        let i = runCLI(["i", g.out.trimmingCharacters(in: .newlines)])
+        #expect(i.status == 0, "\(format)")
+        #expect(i.out.contains("Format:     \(name)\n"), "\(format)")
+    }
 }
 
 @Test func cliMinimalFlag() throws {

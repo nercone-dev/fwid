@@ -1,15 +1,17 @@
 import time
 
-from .helpers import Base32Crockford, Base32Hex, Base62, ISO8601
+from .helpers import Base10, Base32Crockford, Base32Hex, Base62, ISO8601
 
 
 class FWIDFormat:
-    """The formats of an FWID. The text formats are the values STANDARD_TEXT, READABLE_TEXT and COMPACT_TEXT."""
+    """The formats of an FWID. The text formats are the values STANDARD_TEXT, READABLE_TEXT, COMPACT_TEXT, DECIMAL and HEX."""
 
     UNFORMATTED: int = 0
     STANDARD_TEXT: int = 1
     READABLE_TEXT: int = 2
     COMPACT_TEXT: int = 3
+    DECIMAL: int = 4
+    HEX: int = 5
 
     @staticmethod
     def name(fmt: int) -> str:
@@ -21,6 +23,10 @@ class FWIDFormat:
             return "Readable Text"
         if fmt == FWIDFormat.COMPACT_TEXT:
             return "Compact Text"
+        if fmt == FWIDFormat.DECIMAL:
+            return "Decimal"
+        if fmt == FWIDFormat.HEX:
+            return "Hex"
         raise ValueError("Unknown Format")
 
     @staticmethod
@@ -118,10 +124,31 @@ class FWID:
         return FWID(Base62.decode(text))
 
     @staticmethod
+    def from_decimal_text(text: str) -> "FWID":
+        return FWID(Base10.decode(text))
+
+    @staticmethod
+    def from_hex_text(text: str) -> "FWID":
+        for ch in text:
+            if not ("0" <= ch <= "9" or "a" <= ch <= "f" or "A" <= ch <= "F"):
+                raise ValueError("Invalid character: " + repr(ch))
+        if len(text) % 2 != 0:
+            raise ValueError("Hex Text length must be even")
+        return FWID(bytes.fromhex(text))
+
+    @staticmethod
     def parse(text: str) -> tuple[int, "FWID"]:
-        """Parse any text format, trying Standard, Readable, then Compact Text. Returns the format and the FWID."""
+        """Parse any text format, trying Standard, Decimal, Hex, Readable, then Compact Text. Returns the format and the FWID."""
         try:
             return (FWIDFormat.STANDARD_TEXT, FWID.from_standard_text(text))
+        except ValueError:
+            pass
+        try:
+            return (FWIDFormat.DECIMAL, FWID.from_decimal_text(text))
+        except ValueError:
+            pass
+        try:
+            return (FWIDFormat.HEX, FWID.from_hex_text(text))
         except ValueError:
             pass
         try:
@@ -167,6 +194,10 @@ class FWID:
             return self.readable_text
         if fmt == FWIDFormat.COMPACT_TEXT:
             return self.compact_text
+        if fmt == FWIDFormat.DECIMAL:
+            return self.decimal_text
+        if fmt == FWIDFormat.HEX:
+            return self.hex_text
         raise ValueError("Format '" + FWIDFormat.name(fmt) + "' is not Text-based Format")
 
     @property
@@ -184,6 +215,14 @@ class FWID:
     @property
     def compact_text(self) -> str:
         return Base62.encode(self.raw)
+
+    @property
+    def decimal_text(self) -> str:
+        return Base10.encode(self.raw)
+
+    @property
+    def hex_text(self) -> str:
+        return self.raw.hex()
 
     def __bytes__(self) -> bytes:
         return self.raw

@@ -21,7 +21,7 @@ public enum CLI {
                             (default: the recommended number of bits)
           --minimal         use the smallest bit length that fits the timestamp
                             instead of the recommended one
-      -f, --format FORMAT   standard, readable or compact (default: standard)
+      -f, --format FORMAT   compact, decimal, hex, readable or standard (default: standard)
       -n, --count COUNT     number of FWIDs to generate (default: 1)
       -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
                             (default: now)
@@ -51,8 +51,10 @@ public enum CLI {
         case "standard": return .standardText
         case "readable": return .readableText
         case "compact": return .compactText
+        case "decimal": return .decimal
+        case "hex": return .hex
         default:
-            throw UsageError(message: "invalid choice: \(String(reflecting: text)) (choose from compact, readable, standard)")
+            throw UsageError(message: "invalid choice: \(String(reflecting: text)) (choose from compact, decimal, hex, readable, standard)")
         }
     }
 
@@ -128,17 +130,6 @@ public enum CLI {
         }
     }
 
-    static func hex(_ bytes: [UInt8]) -> String {
-        let digits = Array("0123456789abcdef".utf8)
-        var out = [UInt8]()
-        out.reserveCapacity(bytes.count * 2)
-        for b in bytes {
-            out.append(digits[Int(b >> 4)])
-            out.append(digits[Int(b & 15)])
-        }
-        return String(decoding: out, as: UTF8.self)
-    }
-
     /// Runs the CLI with `args` (without the program name) and returns the exit status.
     public static func run(
         _ args: [String],
@@ -198,10 +189,11 @@ public enum CLI {
                     Format:     \(format.name)
                     Bits:       \(id.bits) (timestamp \(id.bitsTimestamp), random \(id.bitsRandom))
                     Timestamp:  \(ISO8601.format(try id.timestamp)) (\(ms) ms)
-                    Hex:        \(hex(id.raw))
                     Standard:   \(id.standardText)
                     Readable:   \(id.readableText)
                     Compact:    \(id.compactText)
+                    Decimal:    \(id.decimalText)
+                    Hex:        \(id.hexText)
 
                     """)
                 } catch {

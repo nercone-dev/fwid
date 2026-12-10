@@ -1,3 +1,4 @@
+import { Base10 } from "./base10.js";
 import { Base32Crockford } from "./base32crockford.js";
 import { Base32Hex } from "./base32hex.js";
 import { Base62 } from "./base62.js";
@@ -8,10 +9,12 @@ export class FWIDFormat {
   static STANDARD_TEXT = "Standard Text";
   static READABLE_TEXT = "Readable Text";
   static COMPACT_TEXT = "Compact Text";
+  static DECIMAL = "Decimal";
+  static HEX = "Hex";
 
   /**
    * Detects the text format of `text`; the first format that parses wins,
-   * in the order Standard, Readable, Compact.
+   * in the order Standard, Decimal, Hex, Readable, Compact.
    * @param {Uint8Array | string} arg
    */
   static detect(arg) {
@@ -71,10 +74,41 @@ export class FWID {
     return new FWID(Base62.decode(text));
   }
 
+  static fromDecimalText(text) {
+    return new FWID(Base10.decode(text));
+  }
+
+  /** The value of the hex digit `ch`, or -1 if it is not one. */
+  static #hexDigit(ch) {
+    const code = ch.charCodeAt(0);
+    if (code >= 48 && code <= 57) return code - 48; // "0"-"9"
+    if (code >= 97 && code <= 102) return code - 87; // "a"-"f", values 10-15
+    if (code >= 65 && code <= 70) return code - 55; // "A"-"F", values 10-15
+    return -1;
+  }
+
+  static fromHexText(text) {
+    const raw = [];
+    for (let i = 0; i < text.length; i += 2) {
+      if (i + 1 >= text.length) {
+        // An odd number of characters cannot encode whole bytes.
+        throw FWIDError.bits();
+      }
+      const high = FWID.#hexDigit(text[i]);
+      if (high < 0) throw FWIDError.character(text[i]);
+      const low = FWID.#hexDigit(text[i + 1]);
+      if (low < 0) throw FWIDError.character(text[i + 1]);
+      raw.push((high << 4) | low);
+    }
+    return new FWID(Uint8Array.from(raw));
+  }
+
   /** Parses `text` in any text format and reports which one matched. */
   static parse(text) {
     const parsers = [
       [FWIDFormat.STANDARD_TEXT, FWID.fromStandardText],
+      [FWIDFormat.DECIMAL, FWID.fromDecimalText],
+      [FWIDFormat.HEX, FWID.fromHexText],
       [FWIDFormat.READABLE_TEXT, FWID.fromReadableText],
       [FWIDFormat.COMPACT_TEXT, FWID.fromCompactText],
     ];
@@ -188,6 +222,10 @@ export class FWID {
         return this.readableText;
       case FWIDFormat.COMPACT_TEXT:
         return this.compactText;
+      case FWIDFormat.DECIMAL:
+        return this.decimalText;
+      case FWIDFormat.HEX:
+        return this.hexText;
       default:
         throw FWIDError.notTextFormat(String(format));
     }
@@ -203,6 +241,14 @@ export class FWID {
 
   get compactText() {
     return Base62.encode(this.#raw);
+  }
+
+  get decimalText() {
+    return Base10.encode(this.#raw);
+  }
+
+  get hexText() {
+    return Array.from(this.#raw, (b) => b.toString(16).padStart(2, "0")).join("");
   }
 
   /** Orders by the raw bytes, which is time order for equal bit lengths. */

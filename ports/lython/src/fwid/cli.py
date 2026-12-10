@@ -48,7 +48,7 @@ generate options:
                         (default: the recommended number of bits)
       --minimal         use the smallest bit length that fits the timestamp
                         instead of the recommended one
-  -f, --format FORMAT   standard, readable or compact (default: standard)
+  -f, --format FORMAT   compact, decimal, hex, readable or standard (default: standard)
   -n, --count COUNT     number of FWIDs to generate (default: 1)
   -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
                         (default: now)
@@ -76,7 +76,11 @@ inspect arguments:
             return FWIDFormat.READABLE_TEXT
         if text == "compact":
             return FWIDFormat.COMPACT_TEXT
-        raise UsageError("invalid choice: " + repr(text) + " (choose from compact, readable, standard)")
+        if text == "decimal":
+            return FWIDFormat.DECIMAL
+        if text == "hex":
+            return FWIDFormat.HEX
+        raise UsageError("invalid choice: " + repr(text) + " (choose from compact, decimal, hex, readable, standard)")
 
     @staticmethod
     def parse_time(text: str) -> int:
@@ -172,10 +176,11 @@ inspect arguments:
         out.append("Format:     " + FWIDFormat.name(fmt))
         out.append("Bits:       " + str(fwid.bits) + " (timestamp " + str(fwid.bits_timestamp) + ", random " + str(fwid.bits_random) + ")")
         out.append("Timestamp:  " + ISO8601.format(fwid.timestamp) + " (" + str(fwid.timestamp_ms) + " ms)")
-        out.append("Hex:        " + fwid.raw.hex())
         out.append("Standard:   " + fwid.standard_text)
         out.append("Readable:   " + fwid.readable_text)
         out.append("Compact:    " + fwid.compact_text)
+        out.append("Decimal:    " + fwid.decimal_text)
+        out.append("Hex:        " + fwid.hex_text)
 
     @staticmethod
     def generate(command: Command, out: list[str]) -> None:

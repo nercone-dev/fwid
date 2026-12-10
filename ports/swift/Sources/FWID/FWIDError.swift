@@ -32,6 +32,10 @@ public enum FWIDError: Error, Equatable, CustomStringConvertible {
     case base62Length
     /// Base62 value does not fit in the byte length its text length implies.
     case base62Range
+    /// Base10 length matches no byte length.
+    case base10Length
+    /// Base10 value does not fit in the byte length its text length implies.
+    case base10Range
     /// A character outside the alphabet.
     case character(Character)
     /// Readable Text contains uppercase characters.
@@ -59,6 +63,8 @@ public enum FWIDError: Error, Equatable, CustomStringConvertible {
         case .base32HexTrailingBits: return "Non-zero trailing bits"
         case .base62Length: return "Invalid Base62 length"
         case .base62Range: return "Value out of range"
+        case .base10Length: return "Invalid Base10 length"
+        case .base10Range: return "Value out of range"
         case let .character(c): return "Invalid character: \(String(reflecting: c))"
         case .readableCase: return "Readable Text must be lowercase"
         case .readableGroups: return "Readable Text must be split into groups of 8 characters (the last may be shorter)"

@@ -36,6 +36,26 @@ func TestGenerateAndInspect(t *testing.T) {
 	}
 }
 
+func TestGenerateAllFormats(t *testing.T) {
+	for _, c := range []struct{ format, name string }{
+		{"standard", "Standard Text"},
+		{"readable", "Readable Text"},
+		{"compact", "Compact Text"},
+		{"decimal", "Decimal"},
+		{"hex", "Hex"},
+	} {
+		status, out, _ := run([]string{"g", "-t", "2024-01-01T00:00:00Z", "-b", "256", "-f", c.format}, "")
+		if status != 0 {
+			t.Errorf("-f %s: status %d", c.format, status)
+			continue
+		}
+		status, out, _ = run([]string{"i", strings.TrimSpace(out)}, "")
+		if status != 0 || !strings.Contains(out, "Format:     "+c.name+"\n") {
+			t.Errorf("-f %s: inspect status %d, out %q", c.format, status, out)
+		}
+	}
+}
+
 func TestMinimalFlag(t *testing.T) {
 	status, out, _ := run([]string{"g", "-t", "2024-01-01", "--minimal"}, "")
 	status, out, _ = run([]string{"i", strings.TrimSpace(out)}, "")

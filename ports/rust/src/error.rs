@@ -39,6 +39,10 @@ pub enum Error {
     Base62Length,
     /// Base62 value does not fit in the byte length its text length implies.
     Base62Range,
+    /// Base10 length matches no byte length.
+    Base10Length,
+    /// Base10 value does not fit in the byte length its text length implies.
+    Base10Range,
     /// A character outside the alphabet.
     Character(char),
     /// Readable Text contains uppercase characters.
@@ -75,6 +79,8 @@ impl fmt::Display for Error {
             Error::Base32HexTrailingBits => f.write_str("Non-zero trailing bits"),
             Error::Base62Length => f.write_str("Invalid Base62 length"),
             Error::Base62Range => f.write_str("Value out of range"),
+            Error::Base10Length => f.write_str("Invalid Base10 length"),
+            Error::Base10Range => f.write_str("Value out of range"),
             Error::Character(c) => write!(f, "Invalid character: {c:?}"),
             Error::ReadableCase => f.write_str("Readable Text must be lowercase"),
             Error::ReadableGroups => {

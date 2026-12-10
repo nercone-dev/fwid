@@ -14,7 +14,7 @@ FWID is implemented in six languages and language implementations. All of them f
 ## Command line
 
 ```
-fwid generate [-b BITS] [--minimal] [-f standard|readable|compact] [-n COUNT] [-t DATETIME]
+fwid generate [-b BITS] [--minimal] [-f standard|readable|compact|decimal|hex] [-n COUNT] [-t DATETIME]
 fwid inspect  [FWID ...]        # reads standard input, one per line, if no FWID or "-" is given
 ```
 
@@ -32,7 +32,7 @@ Every implementation offers the same operations; only the naming follows each la
 | Generate with size and time | `FWID::generate(Some(bits), Some(time))` | `fwid.Generate(bits, time)` | `FWID.generate(bits:date:)` | `new FWID(bits, date)` | `FWID.generate(bits, unix_ms)` |
 | Parse any text format | `FWID::from_text` / `FWID::parse` | `fwid.FromText` / `fwid.Parse` | `FWID(text:)` / `FWID.parse` | `new FWID(text)` / `FWID.parse` | `FWID.from_text` / `FWID.parse` |
 | From raw bytes | `FWID::from_bytes` | `fwid.FromBytes` | `FWID(bytes:)` | `new FWID(bytes)` | `FWID(raw)` |
-| Texts | `standard_text()` `readable_text()` `compact_text()` | `StandardText()` `ReadableText()` `CompactText()` | `standardText` `readableText` `compactText` | `standardText` `readableText` `compactText` | `standard_text` `readable_text` `compact_text` |
+| Texts | `standard_text()` `readable_text()` `compact_text()` `decimal_text()` `hex_text()` | `StandardText()` `ReadableText()` `CompactText()` `DecimalText()` `HexText()` | `standardText` `readableText` `compactText` `decimalText` `hexText` | `standardText` `readableText` `compactText` `decimalText` `hexText` | `standard_text` `readable_text` `compact_text` `decimal_text` `hex_text` |
 | Timestamp | `timestamp()` `timestamp_ms()` | `Timestamp()` `TimestampMS()` | `timestamp` `timestampMS` | `timestamp` `timestampMS` | `timestamp` `timestamp_ms` |
 
 Raw bytes sort in time order for identifiers of equal bit length. Each library exposes a comparison for this.
@@ -65,7 +65,7 @@ lyc jit src/test_fwid.py                        # tests; run from ports/lython
 
 ## Tests
 
-Shared test vectors live in `testdata/`. `vectors.tsv` holds raw bytes with their expected Standard, Readable and Compact texts and timestamp; `invalid.tsv` holds texts every parser must reject. The vectors were produced with plain integer arithmetic and the Python standard library's `base64.b32hexencode` (Standard) and an independent Crockford alphabet table (Readable), not with any FWID implementation.
+Shared test vectors live in `testdata/`. `vectors.tsv` holds raw bytes with their expected Standard, Readable, Compact, Decimal and Hex texts and timestamp; `invalid.tsv` holds texts every parser must reject. The vectors were produced with plain integer arithmetic and the Python standard library's `base64.b32hexencode` (Standard) and an independent Crockford alphabet table (Readable), not with any FWID implementation.
 
 ```
 cd ports/rust  && cargo test

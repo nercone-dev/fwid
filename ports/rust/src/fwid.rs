@@ -2,6 +2,7 @@ use std::fmt;
 use std::str::FromStr;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use crate::base10::Base10;
 use crate::base32crockford::Base32Crockford;
 use crate::base32hex::Base32Hex;
 use crate::base62::Base62;
@@ -13,6 +14,8 @@ pub enum Format {
     StandardText,
     ReadableText,
     CompactText,
+    Decimal,
+    Hex,
 }
 
 impl Format {
@@ -22,11 +25,13 @@ impl Format {
             Format::StandardText => "Standard Text",
             Format::ReadableText => "Readable Text",
             Format::CompactText => "Compact Text",
+            Format::Decimal => "Decimal",
+            Format::Hex => "Hex",
         }
     }
 
     /// Detects the text format of `text`; the first format that parses wins,
-    /// in the order Standard, Readable, Compact.
+    /// in the order Standard, Decimal, Hex, Readable, Compact.
     pub fn detect(text: &str) -> Result<Format, Error> {
         FWID::parse(text).map(|(format, _)| format)
     }
@@ -84,10 +89,47 @@ impl FWID {
         Self::from_bytes(Base62::decode(text)?)
     }
 
+    pub fn from_decimal_text(text: &str) -> Result<FWID, Error> {
+        Self::from_bytes(Base10::decode(text)?)
+    }
+
+    pub fn from_hex_text(text: &str) -> Result<FWID, Error> {
+        fn digit(c: u8) -> Option<u8> {
+            match c {
+                b'0'..=b'9' => Some(c - b'0'),
+                b'a'..=b'f' => Some(c - b'a' + 10),
+                b'A'..=b'F' => Some(c - b'A' + 10),
+                _ => None,
+            }
+        }
+        let mut raw = Vec::with_capacity(text.len() / 2);
+        for pair in text.as_bytes().chunks(2) {
+            let [hi, lo] = pair else {
+                // An odd number of characters cannot encode whole bytes.
+                return Err(Error::Bits);
+            };
+            let (Some(high), Some(low)) = (digit(*hi), digit(*lo)) else {
+                return Err(Error::Character(
+                    text.chars()
+                        .find(|&ch| !ch.is_ascii_hexdigit())
+                        .unwrap_or('\u{FFFD}'),
+                ));
+            };
+            raw.push(high << 4 | low);
+        }
+        Self::from_bytes(raw)
+    }
+
     /// Parses `text` in any text format and reports which one matched.
     pub fn parse(text: &str) -> Result<(Format, FWID), Error> {
         if let Ok(id) = Self::from_standard_text(text) {
             return Ok((Format::StandardText, id));
+        }
+        if let Ok(id) = Self::from_decimal_text(text) {
+            return Ok((Format::Decimal, id));
+        }
+        if let Ok(id) = Self::from_hex_text(text) {
+            return Ok((Format::Hex, id));
         }
         if let Ok(id) = Self::from_readable_text(text) {
             return Ok((Format::ReadableText, id));
@@ -206,6 +248,8 @@ impl FWID {
             Format::StandardText => Ok(self.standard_text()),
             Format::ReadableText => Ok(self.readable_text()),
             Format::CompactText => Ok(self.compact_text()),
+            Format::Decimal => Ok(self.decimal_text()),
+            Format::Hex => Ok(self.hex_text()),
             Format::Unformatted => Err(Error::NotTextFormat),
         }
     }
@@ -228,6 +272,20 @@ impl FWID {
 
     pub fn compact_text(&self) -> String {
         Base62::encode(&self.raw)
+    }
+
+    pub fn decimal_text(&self) -> String {
+        Base10::encode(&self.raw)
+    }
+
+    pub fn hex_text(&self) -> String {
+        const DIGITS: &[u8; 16] = b"0123456789abcdef";
+        let mut out = String::with_capacity(self.raw.len() * 2);
+        for &b in &self.raw {
+            out.push(DIGITS[(b >> 4) as usize] as char);
+            out.push(DIGITS[(b & 0x0f) as usize] as char);
+        }
+        out
     }
 }
 

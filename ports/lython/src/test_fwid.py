@@ -1,7 +1,7 @@
 import unittest
 
 from fwid.cli import CLI
-from fwid.helpers import Base32Crockford, Base32Hex, Base62, ISO8601
+from fwid.helpers import Base10, Base32Crockford, Base32Hex, Base62, ISO8601
 from fwid.lib import FWID, FWIDFormat
 
 # Run from ports/lython.
@@ -44,13 +44,18 @@ class SharedVectors(unittest.TestCase):
             self.assertEqual(fwid.standard_text, f[1], f[0])
             self.assertEqual(fwid.readable_text, f[2], f[0])
             self.assertEqual(fwid.compact_text, f[3], f[0])
-            if f[4] != "-":
-                self.assertEqual(fwid.timestamp_ms, int(f[4]), f[0])
-            formats = (FWIDFormat.STANDARD_TEXT, FWIDFormat.READABLE_TEXT, FWIDFormat.COMPACT_TEXT)
-            for i in range(3):
-                fmt, parsed = FWID.parse(f[1 + i])
-                self.assertEqual(fmt, formats[i], f[1 + i])
-                self.assertEqual(parsed.raw, raw, f[1 + i])
+            self.assertEqual(fwid.decimal_text, f[4], f[0])
+            self.assertEqual(fwid.hex_text, f[5], f[0])
+            if f[6] != "-":
+                self.assertEqual(fwid.timestamp_ms, int(f[6]), f[0])
+            # Each column is parsed by its own format's parser. Detection may
+            # attribute some columns to an earlier format in the order of
+            # SPEC section 5.7, so it is tested separately.
+            self.assertEqual(FWID.from_standard_text(f[1]).raw, raw, f[1])
+            self.assertEqual(FWID.from_decimal_text(f[4]).raw, raw, f[4])
+            self.assertEqual(FWID.from_hex_text(f[5]).raw, raw, f[5])
+            self.assertEqual(FWID.from_readable_text(f[2]).raw, raw, f[2])
+            self.assertEqual(FWID.from_compact_text(f[3]).raw, raw, f[3])
 
     def test_invalid_texts_are_rejected(self) -> None:
         texts = [""]
@@ -106,6 +111,26 @@ class Base62Tests(unittest.TestCase):
         for text in ["0", "zzzzzz", "00000-", "00000é"]:
             with self.assertRaises(ValueError):
                 Base62.decode(text)
+
+
+class Base10Tests(unittest.TestCase):
+    def test_lengths(self) -> None:
+        for size, want in [(0, 0), (1, 3), (4, 10), (16, 39), (32, 78)]:
+            self.assertEqual(Base10.length(size), want)
+
+    def test_round_trip(self) -> None:
+        for size in range(0, 40):
+            data = bytearray()
+            for i in range(size):
+                data.append((i * 37 + 11) % 256)
+            text = Base10.encode(bytes(data))
+            self.assertEqual(len(text), Base10.length(size))
+            self.assertEqual(Base10.decode(text), bytes(data))
+
+    def test_rejects_malformed_input(self) -> None:
+        for text in ["0", "9999999999", "000000000-", "000000000é"]:
+            with self.assertRaises(ValueError):
+                Base10.decode(text)
 
 
 class ISO8601Tests(unittest.TestCase):
@@ -208,8 +233,23 @@ class FWIDTests(unittest.TestCase):
         self.assertEqual(fwid.text(FWIDFormat.STANDARD_TEXT), "VVVVVVOZ")
         self.assertEqual(fwid.text(FWIDFormat.READABLE_TEXT), "zzzzzzr")
         self.assertEqual(fwid.text(FWIDFormat.COMPACT_TEXT), "4gfFC3")
+        self.assertEqual(fwid.text(FWIDFormat.DECIMAL), "4294967295")
+        self.assertEqual(fwid.text(FWIDFormat.HEX), "ffffffff")
         with self.assertRaises(ValueError):
             fwid.text(FWIDFormat.UNFORMATTED)
+
+    def test_decimal_and_hex_text(self) -> None:
+        fwid = FWID(bytes.fromhex("deadbeef"))
+        self.assertEqual(fwid.decimal_text, "3735928559")
+        self.assertEqual(fwid.hex_text, "deadbeef")
+        self.assertEqual(FWID.from_decimal_text("3735928559"), fwid)
+        self.assertEqual(FWID.from_hex_text("DEADBEEF"), fwid)
+        with self.assertRaises(ValueError):
+            FWID.from_decimal_text("4294967296")  # 2**32 does not fit in 4 bytes
+        with self.assertRaises(ValueError):
+            FWID.from_hex_text("deadbee")  # an odd number of characters
+        with self.assertRaises(ValueError):
+            FWID.from_hex_text("deadbeef0102")  # 6 bytes are not a multiple of 4
 
     def test_readable_text_grouping_and_case(self) -> None:
         for text in ["zzzzzzr-", "-zzzzzzr", "zzzzzzzz--zzzzzzr", "zzzzzzzzzzzzzzzz", "ZZZZZZR", "zzzzzzz-zzzzzzzr"]:
@@ -221,9 +261,20 @@ class FWIDTests(unittest.TestCase):
         self.assertTrue(rejects("VVVVVVPZ"))
 
     def test_detect(self) -> None:
+        # SPEC section 5.7: Standard, Decimal, Hex, Readable, Compact; the
+        # first format that accepts the whole text wins.
         self.assertEqual(FWIDFormat.detect("VVVVVVOZ"), FWIDFormat.STANDARD_TEXT)
-        self.assertEqual(FWIDFormat.detect("zzzzzzr"), FWIDFormat.READABLE_TEXT)
+        # 32 zeros are valid as both Standard Text (20 bytes) and Hex (16 bytes).
+        self.assertEqual(FWIDFormat.detect("0" * 32), FWIDFormat.STANDARD_TEXT)
+        # 49 zeros are valid as both Decimal (20 bytes) and Compact Text (36 bytes).
+        self.assertEqual(FWIDFormat.detect("0" * 49), FWIDFormat.DECIMAL)
+        # Ten digits are Decimal (4 bytes); no other format claims them first.
+        self.assertEqual(FWIDFormat.detect("1" * 10), FWIDFormat.DECIMAL)
+        # Hex digits that no earlier format accepts; parsing is case-insensitive.
+        self.assertEqual(FWIDFormat.detect("deadBEEF"), FWIDFormat.HEX)
+        self.assertEqual(FWIDFormat.detect("ffffffff"), FWIDFormat.HEX)
         self.assertEqual(FWIDFormat.detect("4gfFC3"), FWIDFormat.COMPACT_TEXT)
+        self.assertEqual(FWIDFormat.detect("zzzzzzr"), FWIDFormat.READABLE_TEXT)
         with self.assertRaises(ValueError):
             FWIDFormat.detect("not an fwid")
 
@@ -260,6 +311,15 @@ class CLITests(unittest.TestCase):
         self.assertTrue(err.startswith("fwid: bogus: "))
         self.assertEqual(out.count("Format:"), 2)
         self.assertIn("\n\n\nFormat:", out)
+
+    def test_generate_all_formats(self) -> None:
+        for fmt, name in [("standard", "Standard Text"), ("readable", "Readable Text"),
+                          ("compact", "Compact Text"), ("decimal", "Decimal"), ("hex", "Hex")]:
+            status, out, err = runs(["g", "-t", "2024-01-01T00:00:00Z", "-b", "256", "-f", fmt], "")
+            self.assertEqual(status, 0, err)
+            status, out, err = runs(["i", out], "")
+            self.assertEqual(status, 0, err)
+            self.assertIn("Format:     " + name + "\n", out + "\n")
 
     def test_minimal_flag(self) -> None:
         status, out, err = runs(["g", "-t", "2024-01-01", "--minimal"], "")

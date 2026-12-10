@@ -11,6 +11,8 @@ enum TextFormat {
     Standard,
     Readable,
     Compact,
+    Decimal,
+    Hex,
 }
 
 impl From<TextFormat> for Format {
@@ -19,6 +21,8 @@ impl From<TextFormat> for Format {
             TextFormat::Standard => Format::StandardText,
             TextFormat::Readable => Format::ReadableText,
             TextFormat::Compact => Format::CompactText,
+            TextFormat::Decimal => Format::Decimal,
+            TextFormat::Hex => Format::Hex,
         }
     }
 }
@@ -104,7 +108,6 @@ impl CLI {
         let (format, id) = FWID::parse(text).map_err(Ok)?;
         let ms = id.timestamp_ms().map_err(Ok)?;
         let time = id.timestamp().map_err(Ok)?;
-        let hex: String = id.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
         let result = writeln!(out, "Format:     {}", format.name())
             .and_then(|_| {
                 writeln!(
@@ -116,10 +119,11 @@ impl CLI {
                 )
             })
             .and_then(|_| writeln!(out, "Timestamp:  {} ({ms} ms)", ISO8601::format(time)))
-            .and_then(|_| writeln!(out, "Hex:        {hex}"))
             .and_then(|_| writeln!(out, "Standard:   {}", id.standard_text()))
             .and_then(|_| writeln!(out, "Readable:   {}", id.readable_text()))
-            .and_then(|_| writeln!(out, "Compact:    {}", id.compact_text()));
+            .and_then(|_| writeln!(out, "Compact:    {}", id.compact_text()))
+            .and_then(|_| writeln!(out, "Decimal:    {}", id.decimal_text()))
+            .and_then(|_| writeln!(out, "Hex:        {}", id.hex_text()));
         result.map_err(Err)
     }
 

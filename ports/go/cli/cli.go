@@ -32,7 +32,7 @@ generate options:
                         (default: the recommended number of bits)
       --minimal         use the smallest bit length that fits the timestamp
                         instead of the recommended one
-  -f, --format FORMAT   standard, readable or compact (default: standard)
+  -f, --format FORMAT   compact, decimal, hex, readable or standard (default: standard)
   -n, --count COUNT     number of FWIDs to generate (default: 1)
   -t, --time DATETIME   ISO 8601 timestamp to embed; naive values are UTC
                         (default: now)
@@ -78,8 +78,12 @@ func parseFormat(text string) (fwid.Format, error) {
 		return fwid.ReadableText, nil
 	case "compact":
 		return fwid.CompactText, nil
+	case "decimal":
+		return fwid.Decimal, nil
+	case "hex":
+		return fwid.Hex, nil
 	}
-	return 0, usageError(fmt.Sprintf("invalid choice: %q (choose from compact, readable, standard)", text))
+	return 0, usageError(fmt.Sprintf("invalid choice: %q (choose from compact, decimal, hex, readable, standard)", text))
 }
 
 func parseTime(text string) (time.Time, error) {
@@ -213,9 +217,9 @@ func describe(out io.Writer, text string) error {
 	if err != nil {
 		return err
 	}
-	_, err = fmt.Fprintf(out, "Format:     %s\nBits:       %d (timestamp %d, random %d)\nTimestamp:  %s (%d ms)\nHex:        %x\nStandard:   %s\nReadable:   %s\nCompact:    %s\n",
-		format.Name(), id.Bits(), id.BitsTimestamp(), id.BitsRandom(), iso8601.Format(t), ms, id.Bytes(),
-		id.StandardText(), id.ReadableText(), id.CompactText())
+	_, err = fmt.Fprintf(out, "Format:     %s\nBits:       %d (timestamp %d, random %d)\nTimestamp:  %s (%d ms)\nStandard:   %s\nReadable:   %s\nCompact:    %s\nDecimal:    %s\nHex:        %x\n",
+		format.Name(), id.Bits(), id.BitsTimestamp(), id.BitsRandom(), iso8601.Format(t), ms,
+		id.StandardText(), id.ReadableText(), id.CompactText(), id.DecimalText(), id.Bytes())
 	return err
 }
 
