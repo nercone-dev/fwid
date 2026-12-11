@@ -47,7 +47,7 @@ jobs:
       # The port is not formatted with cargo fmt, nor clean under clippy, yet.
       rust-fmt: false
       rust-clippy: false
-      test-deny: true
+      test-rust-deny: true
       test-osv: true
       test-go: true
       go-directory: ports/go
