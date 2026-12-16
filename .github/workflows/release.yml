@@ -47,6 +47,7 @@ jobs:
       contents: write
     uses: nercone-dev/workflows/.github/workflows/release.yml@main
     with:
+      build: true
       version: true
       version-files: pyproject.toml ports/lython/pyproject.toml ports/rust/Cargo.toml ports/js/package.json
       build-python: true
