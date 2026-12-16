@@ -2,6 +2,7 @@
 name = "fwid"
 version = "0.2.0"
 edition = "2024"
+rust-version = "1.85"
 license = "MIT"
 description = "A random identifier with time-series sortability"
 repository = "https://github.com/nercone-dev/fwid"
