@@ -1,9 +1,10 @@
 name: Release
 
-# Runs for a vX.Y.Z tag that is pushed or a release that is published: the
-# tests of test.yml, then nercone-dev/workflows' release, which writes the
-# version into both implementations, and publishes the Python package to PyPI, the Rust
-# crate to crates.io and the archives to the GitHub release.
+# Runs for a vX.Y.Z tag that is pushed or a release that is published:
+# Plan -> Build -> Test -> Release. The Build prepares the tests' and the
+# release's environments, the tests of test.yml use it, then nercone-dev/workflows'
+# release writes the version into both implementations, and publishes the Python
+# package to PyPI, the Rust crate to crates.io and the archives to the GitHub release.
 
 on:
   push:
@@ -19,8 +20,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Before the tests: a run that another run handles (the push of a tag whose
-  # release is published) or a prerelease skips the tests and the release.
+  # Before the Build: a run that another run handles (the push of a tag whose
+  # release is published) or a prerelease skips the Build, the tests and the release.
   plan:
     name: Plan
     runs-on: ubuntu-latest
@@ -30,15 +31,32 @@ jobs:
       - id: release
         uses: nercone-dev/workflows/actions/release@main
 
-  test:
-    name: Test
+  # test.yml's Build, with the release's profile after the tests' (see nercone-dev/workflows,
+  # docs/build.md). Keep the inputs the same as test.yml's.
+  build:
+    name: Build
     needs: plan
     if: needs.plan.outputs.skip != 'true'
+    uses: nercone-dev/workflows/.github/workflows/build.yml@main
+    with:
+      platforms: linux-x86_64
+      python-versions: "3.8 3.9 3.10 3.11 3.12 3.13 3.14"
+      build-rust: true
+      rust-profiles: dev release
+      build-python: true
+
+  test:
+    name: Test
+    needs: [plan, build]
+    # The Build makes the tests faster; it does not gate them, as in test.yml.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' }}
     # What test.yml's test job asks for (security-events: write is for CodeQL).
     permissions:
       contents: read
       security-events: write
     uses: ./.github/workflows/test.yml
+    with:
+      prebuilt: true
 
   release:
     name: Release

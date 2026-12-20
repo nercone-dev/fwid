@@ -1,7 +1,8 @@
 name: Test
 
 # The Python and Rust implementations, through nercone-dev/workflows.
-# Runs on pushes to main and on pull requests, and is called from release.yml.
+# Runs on pushes to main and on pull requests, and is called from release.yml
+# after its Build (prebuilt: true).
 
 on:
   push:
@@ -9,6 +10,11 @@ on:
   pull_request:
   workflow_dispatch:
   workflow_call:
+    inputs:
+      prebuilt:
+        description: The caller has run the Build (build.yml) in this run, so this workflow's Build is skipped.
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -22,21 +28,23 @@ concurrency:
 jobs:
   # Prepares what the test job would prepare for itself (see nercone-dev/workflows, docs/build.md).
   # macOS is left out: its runners are scarce, and its jobs prepare for themselves.
+  # release.yml runs its own Build, with the release's profile too, and skips this one.
+  # Keep the inputs the same as that Build's.
   build:
     name: Build
+    if: ${{ !inputs.prebuilt }}
     uses: nercone-dev/workflows/.github/workflows/build.yml@main
     with:
       platforms: linux-x86_64
       python-versions: "3.8 3.9 3.10 3.11 3.12 3.13 3.14"
       build-rust: true
-      # The tests' profile; the release's only in a run for a release.
-      rust-profiles: ${{ (github.ref_type == 'tag' || github.event_name == 'release') && 'dev release' || 'dev' }}
+      rust-profiles: dev
       build-python: true
 
   test:
     name: Test
     needs: build
-    # The Build makes the tests faster; it does not gate them.
+    # The Build makes the tests faster; it does not gate them. A skipped Build (prebuilt) runs them too.
     if: ${{ !cancelled() }}
     # security-events: write is for test-codeql, which uploads to code scanning.
     permissions:
