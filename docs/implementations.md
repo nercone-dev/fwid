@@ -1,76 +1,97 @@
 # Implementations
 
-FWID is implemented in six languages and language implementations. All of them follow the same specification (see [SPEC.md](../SPEC.md)), accept the same text formats, and ship the same command line tool.
+FWID has two implementations, Python and Rust. Both follow the specification ([spec/v1.md](../spec/v1.md)), accept the same text formats, and ship the same command line tool.
 
-| Language / Implementation | Directory | Library | Command |
+| Language | Sources | Library | Command |
 |---|---|---|---|
-| Python | `src/fwid` | `from fwid import FWID` | `fwid` |
-| Rust | `ports/rust` | `fwid` crate | `cargo run --release --` |
-| Go | `ports/go` | `github.com/nercone-dev/fwid/ports/go` | `go run ./cmd/fwid` |
-| Swift | `ports/swift` | `FWID` library product | `swift run fwid` |
-| JavaScript | `ports/js` | `import { FWID } from "fwid"` | `node bin/fwid.js` |
-| Lython Compiler | `ports/lython` | `from fwid.lib import FWID` | `lyc jit src/fwid_main.py` |
+| Python | `src` (`*.py`, `pyproject.toml` at the root) | `from fwid import FWID` | `fwid` |
+| Rust | `src` (`Cargo.toml` at the root) | `fwid` crate | `cargo run --release --` |
+
+## Versions
+
+Each version of the specification is a file `spec/v<N>.md` and has its own types in both libraries: `FWID1` and `FWID1Format` implement `spec/v1.md`. Version 1 is the only version so far.
+
+`FWID` and `FWIDFormat` are aliases of the latest version. Code that must keep one version's behaviour when a later version is released should name that version (`FWID1`) instead of the alias.
+
+Every version implements a common interface, `FWIDBase` (an abstract base class in Python, a trait in Rust): parsing from text, the bit length, the timestamp, and the raw bytes.
 
 ## Command line
 
 ```
-fwid generate [-b BITS] [--minimal] [-f standard|readable|compact|decimal|hex] [-n COUNT] [-t DATETIME]
-fwid inspect  [FWID ...]        # reads standard input, one per line, if no FWID or "-" is given
+fwid generate [-s VERSION] [-f FORMAT] [-n COUNT] [-t DATETIME] [VERSION OPTIONS]
+fwid inspect  [-s VERSION] [FWID ...]   # reads standard input, one per line, if no FWID or "-" is given
 ```
 
-`g` and `i` are short for `generate` and `inspect`. Exit status: 0 on success, 1 if any operation failed, 2 for a malformed command line.
+`g` and `i` are short for `generate` and `inspect`. `-s`/`--spec` selects the specification version; the default is the latest. Exit status: 0 on success, 1 if any operation failed, 2 for a malformed command line.
 
-`-t` takes an extended-format ISO 8601 datetime: `YYYY-MM-DD`, optionally followed by `T` (or `t`, or a space) and `hh:mm[:ss[.fraction]]`, then optionally `Z` or an offset (`+09:00`, `+0900`, `+09`). Values without an offset are UTC. Digits beyond milliseconds are truncated.
+Options of every version:
+
+- `-f`, `--format`: output format. The names depend on the version (version 1: `standard`, `readable`, `compact`, `decimal`, `hex`; default `standard`).
+- `-n`, `--count`: number of identifiers (default 1).
+- `-t`, `--time`: ISO 8601 datetime to embed (default: now). Values without an offset are UTC.
+
+Options of version 1:
+
+- `-b`, `--bits`: total bit length, a multiple of 32 (default: the recommended length).
+- `--minimal`: the smallest bit length that fits the timestamp instead of the recommended one. It cannot be combined with `-b`.
+
+An option of a version other than the selected one is a malformed command line.
+
+`inspect` prints the version it read the identifier as, then that version's fields:
+
+```
+Version:    1
+Format:     Standard Text
+Bits:       32 (timestamp 8, random 24)
+Timestamp:  2001-01-01T00:00:00.255+00:00 (255 ms)
+Standard:   VVVVVVOZ
+Readable:   zzzzzzr
+Compact:    4gfFC3
+Decimal:    4294967295
+Hex:        ffffffff
+```
+
+An identifier does not say which version made it, so `inspect` reads it as the version `-s` selects.
+
+`inspect` reads standard input one line at a time and prints each result as its line is read. A line that is not valid UTF-8 is reported as an identifier that does not parse, and the lines after it are still read. If the timestamp cannot be converted to a date (see "Differences" below), the `Timestamp` line shows the reason instead of the date, and the other lines are printed as usual; this is not a failure.
 
 ## Library
 
-Every implementation offers the same operations; only the naming follows each language.
+| Operation | Python | Rust |
+|---|---|---|
+| Generate (recommended size, now) | `FWID1()` | `FWID1::new()` |
+| Generate with size and time | `FWID1(bits, dt)` | `FWID1::generate(Some(bits), Some(time))` |
+| Parse any text format | `FWID1(text)`, `FWID1.from_text`, `FWID1.parse` | `FWID1::from_text`, `FWID1::parse`, `str::parse` |
+| Parse one text format | `FWID1.from_text_as(text, fmt)` | `FWID1::from_text_as(text, fmt)` |
+| From raw bytes | `FWID1(raw)` | `FWID1::from_bytes(raw)` |
+| To text | `text(fmt)`, `standard_text` … `hex_text` | `text(fmt)`, `standard_text()` … `hex_text()` |
+| Raw bytes | `bytes(fwid)` | `as_bytes()`, `into_bytes()` |
+| Timestamp | `timestamp`, `timestamp_ms` | `timestamp()`, `timestamp_ms()` |
 
-| Operation | Rust | Go | Swift | JavaScript | Lython |
-|---|---|---|---|---|---|
-| Generate (recommended size, now) | `FWID::new()` | `fwid.New()` | `FWID()` | `new FWID()` | `FWID.generate()` |
-| Generate with size and time | `FWID::generate(Some(bits), Some(time))` | `fwid.Generate(bits, time)` | `FWID.generate(bits:date:)` | `new FWID(bits, date)` | `FWID.generate(bits, unix_ms)` |
-| Parse any text format | `FWID::from_text` / `FWID::parse` | `fwid.FromText` / `fwid.Parse` | `FWID(text:)` / `FWID.parse` | `new FWID(text)` / `FWID.parse` | `FWID.from_text` / `FWID.parse` |
-| From raw bytes | `FWID::from_bytes` | `fwid.FromBytes` | `FWID(bytes:)` | `new FWID(bytes)` | `FWID(raw)` |
-| Texts | `standard_text()` `readable_text()` `compact_text()` `decimal_text()` `hex_text()` | `StandardText()` `ReadableText()` `CompactText()` `DecimalText()` `HexText()` | `standardText` `readableText` `compactText` `decimalText` `hexText` | `standardText` `readableText` `compactText` `decimalText` `hexText` | `standard_text` `readable_text` `compact_text` `decimal_text` `hex_text` |
-| Timestamp | `timestamp()` `timestamp_ms()` | `Timestamp()` `TimestampMS()` | `timestamp` `timestampMS` | `timestamp` `timestampMS` | `timestamp` `timestamp_ms` |
+`parse` returns the detected format together with the identifier. Identifiers compare by their raw bytes (`<` in Python, `Ord` in Rust), which sort in time order for identifiers of equal bit length.
 
-Raw bytes sort in time order for identifiers of equal bit length. Each library exposes a comparison for this.
+`FWID1(bits, dt)` in Python takes `dt` only when it generates; with bytes or text it raises `TypeError`.
 
-## Lython
+Python reports every failure as `ValueError` (and a misused argument type as `TypeError`); Rust returns `fwid::Error`. The messages are the same, except for the failures that only one implementation has, such as Rust's `timestamp does not fit in 64 bits` and Python's `datetime must be timezone-aware`.
 
-`ports/lython` runs on [Lython](https://github.com/t3tra-dev/lython) and on NLython (the `merged` branch of [nercone-forks/lython](https://github.com/nercone-forks/lython)). The same source works on both. It also runs unchanged on CPython (checked with 3.14), which is how its tests are cross-checked: `PYTHONPATH=src python -m unittest discover -s src`.
+### Cost of parsing
 
-```
-cd ports/lython
-lyc jit src/fwid_main.py generate -n 3          # Lython and NLython
-lyc jit . generate -n 3                         # NLython only: runs the [project.scripts] entry
-lyc jit -m fwid . inspect VVVVVVOZ              # NLython only
-lyc jit src/test_fwid.py                        # tests; run from ports/lython
-```
+Standard, Readable and Hex Text are parsed in time proportional to the length of the text. Compact Text and Decimal need multi-precision arithmetic, which takes time proportional to the text length times the byte length; `parse` and `from_text` try Decimal and Compact for any text that the earlier formats refuse. Parsing a text of tens of thousands of characters takes seconds. The specification sets no upper bound on the bit length, so neither library refuses long texts; an application that parses texts from untrusted sources should limit their length to what it expects (for example 80 characters for identifiers of up to 256 bits, whose longest text, Decimal, has 78).
 
-- A point in time is an `int`: milliseconds since 1970-01-01T00:00:00Z (Lython has no `datetime`). `FWID.generate(bits=None, unix_ms=None)` uses the recommended size and the current time for `None`. `timestamp` returns Unix milliseconds, `timestamp_ms` milliseconds since the FWID epoch. `ISO8601.parse` and `ISO8601.format` convert from and to text.
-- A format is an `int` constant of `FWIDFormat` (Lython has no `enum`). `FWIDFormat.name(fmt)` gives its name.
-- Errors are `ValueError`, as in Python.
-- Random bytes are read from `/dev/urandom`, since Lython has no `secrets` or `os.urandom`. Platforms without that device are not supported.
-- Integers are unbounded, so the 64-bit timestamp limit of the other ports does not exist here. `inspect` prints any year with at least four digits.
-- `inspect` and `generate` collect their output and print it at the end, so a failure message can appear before output of earlier entries when both go to one terminal.
+## Differences between the implementations
 
-## Limits
-
-- Timestamps are read as unsigned 64-bit millisecond counts (JavaScript: 53 bits, the range of a safe integer). A timestamp field that holds a larger value, which can only happen for hand-made bytes, is reported as an error by the timestamp accessors. Parsing, formatting and sorting still work for such identifiers.
-- Times are rounded down to the millisecond.
-- Swift uses `Date`, a floating-point type. Times are rounded to the microsecond before being floored to the millisecond, so a `Date` built from whole milliseconds is exact.
-- Random bytes come from the operating system CSPRNG (`getrandom` crate, `crypto/rand`, `SystemRandomNumberGenerator`, `crypto.getRandomValues`).
+- Time types: Python uses `datetime` and refuses a naive one; Rust uses `SystemTime`.
+- Timestamps: Python's integers are unbounded. Rust reads the timestamp as an unsigned 64-bit count of milliseconds and reports an error for a larger value, which only hand-made bytes can hold. Parsing, formatting and sorting work for such identifiers in both.
+- Python's `datetime` ends at year 9999; `timestamp` raises `ValueError` beyond it. Rust can represent and print later years.
+- `-t` in Python is parsed by `datetime.fromisoformat` (after replacing a trailing `Z` or `z`), whose grammar depends on the Python version (3.11 accepts much more than 3.8). Rust accepts a fixed subset: `YYYY-MM-DD`, optionally followed by `T` (or `t`, or a space) and `hh:mm[:ss[.fraction]]` (the fraction after `.` or `,`), then optionally `Z` (or `z`) or an offset (`+09:00`, `+0900`, `+09`). Digits beyond milliseconds are truncated.
+- Python's argparse accepts abbreviated long options (`--bit`); Rust does not. Numbers (`-n`, `-b`) are ASCII digits with an optional sign in both.
+- Random bytes come from the operating system CSPRNG (`secrets` in Python, the `getrandom` crate in Rust).
 
 ## Tests
 
 Shared test vectors live in `testdata/`. `vectors.tsv` holds raw bytes with their expected Standard, Readable, Compact, Decimal and Hex texts and timestamp; `invalid.tsv` holds texts every parser must reject. The vectors were produced with plain integer arithmetic and the Python standard library's `base64.b32hexencode` (Standard) and an independent Crockford alphabet table (Readable), not with any FWID implementation.
 
 ```
-cd ports/rust  && cargo test
-cd ports/go    && go test ./...
-cd ports/swift && swift test
-cd ports/js    && node --test test/
-cd ports/lython && lyc jit src/test_fwid.py
+uv run --with pytest pytest tests     # Python: tests/test_*.py
+cargo test                            # Rust: tests/*.rs
 ```

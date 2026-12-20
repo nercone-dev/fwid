@@ -13,3 +13,20 @@ ABCDEFGH
 zzzzzzß
 9999999999
 000000000
+# Each line below breaks one rule only; its length alone would be valid in some format.
+# Readable Text in uppercase (32 bits).
+ZZZZZZR
+# Readable Text with a group of 4 characters before the last (32 bits).
+0000-000
+# Standard Text with 2 padding characters (6 data characters).
+VVVVVVZZ
+# Standard Text with 5 padding characters (3 data characters).
+VVVZZZZZ
+# Compact Text whose value does not fit in 4 bytes.
+zzzzzz
+# Standard Text with non-zero trailing bits.
+VVVVVVVZ
+# Readable Text with non-zero trailing bits.
+zzzzzzs
+# Readable Text with the letter u.
+000000u

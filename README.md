@@ -24,14 +24,14 @@ The timestamp is the number of milliseconds since 2001-01-01 00:00:00 UTC. Becau
 | Decimal | Base10, fixed length | `0004549137933351475042042133032241239529248939600853190886` |
 | Hex | Hexadecimal, two lowercase digits per byte | `002f7ec67c003aeeed40d3b585000000000000000d65c8e6` |
 
-See [SPEC.md](SPEC.md) for the full specification: bit lengths, layout, overflow rules, text formats and their parsing rules, collision probability and overflow times.
+See [spec/v1.md](spec/v1.md) for the full specification: bit lengths, layout, overflow rules, text formats and their parsing rules, collision probability and overflow times.
 
 ## Etymology
 The name "Four" comes from the fact that the timestamp occupies 1/4 of the bit length.
 It is also a wordplay on the word "Forward".
 
 ## Implementations
-Implementations for Python (this package, in `src/fwid`), Rust, Go, Swift, JavaScript and Lython Compiler are included, each with the same command line tool. See [docs/implementations.md](docs/implementations.md).
+Python and Rust, both in `src` (the `fwid` package and the `fwid` crate), are the two implementations, each with the same library interface and command line tool. See [docs/implementations.md](docs/implementations.md).
 
 ## License
 The source code and libraries in this repository are freely available under the MIT License.

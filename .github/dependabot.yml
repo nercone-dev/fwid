@@ -14,7 +14,7 @@ updates:
         update-types: ["minor", "patch"]
 
   - package-ecosystem: "cargo"
-    directory: "/ports/rust"
+    directory: "/"
     schedule:
       interval: "daily"
     groups:

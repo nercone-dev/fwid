@@ -1,0 +1,14 @@
+[package]
+name = "fwid"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.85"
+license = "MIT"
+description = "A random identifier with time-series sortability"
+repository = "https://github.com/nercone-dev/fwid"
+# The repository also holds the Python implementation; the crate is only the Rust sources.
+include = ["/src/**/*.rs", "/Cargo.toml", "/Cargo.lock", "/README.md"]
+
+[dependencies]
+clap = { version = "4.6.7", features = ["derive"] }
+getrandom = "0.4.3"
