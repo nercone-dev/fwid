@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fwid"
-version = "0.3.0"
+version = "0.3.1"
 description = "A random identifier with time-series sortability"
 readme = "README.md"
 license = "MIT"
