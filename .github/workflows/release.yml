@@ -48,8 +48,8 @@ jobs:
   test:
     name: Test
     needs: [plan, build]
-    # The Build makes the tests faster; it does not gate them, as in test.yml.
-    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.skip != 'true' }}
+    # Not after a Build that failed; the tests unpack it.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' && needs.plan.outputs.skip != 'true' }}
     # What test.yml's test job asks for (security-events: write is for CodeQL).
     permissions:
       contents: read
@@ -65,7 +65,6 @@ jobs:
       contents: write
     uses: nercone-dev/workflows/.github/workflows/release.yml@main
     with:
-      build: true
       version: true
       version-files: pyproject.toml Cargo.toml
       build-python: true
