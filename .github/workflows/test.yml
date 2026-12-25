@@ -52,7 +52,7 @@ jobs:
         testdata
         tests
       test-python: true
-      python-versions: "3.8 3.9 3.10 3.11 3.12 3.13 3.14"
+      python-versions: "3.8 3.9 3.10 3.11 3.12 3.13 3.14 3.15"
       # The wheel of the Build, in dist/. It is built once, with a current Python: setuptools 77,
       # which reads license = "MIT", does not run on Python 3.8 (.docs/design.md).
       python-package: true
